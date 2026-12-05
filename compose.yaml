@@ -1,0 +1,17 @@
+services:
+  darts:
+    build: .
+    restart: unless-stopped
+    ports:
+      # Only Caddy on this machine can reach the app.
+      - "127.0.0.1:${DARTS_PORT:-8000}:8000"
+    environment:
+      # Used only at the first start. Without it the password is "darts",
+      # and the app asks you to change it.
+      DARTS_PASSWORD: ${DARTS_PASSWORD:-}
+      DARTS_TIMEZONE: ${DARTS_TIMEZONE:-Europe/Berlin}
+    volumes:
+      - darts-data:/data
+
+volumes:
+  darts-data:
