@@ -18,15 +18,7 @@ import {
   SESSION_LIFETIME_MS,
   verifyPassword,
 } from "./auth.ts";
-import {
-  checkoutError,
-  dart,
-  parseVisit,
-  scoreVisit,
-  type ScoringRules,
-  type Visit,
-} from "./domain/darts.ts";
-import { DARTS_PER_VISIT } from "./domain/game.ts";
+import { dart } from "./domain/darts.ts";
 import { dartsCsv } from "./domain/export.ts";
 import { type OrderRule, proposeOrder, randomShuffle } from "./domain/order.ts";
 import { gameSnapshot } from "./domain/snapshot.ts";
@@ -317,31 +309,15 @@ export function createApp(options: AppOptions): Hono<{ Variables: { session: str
   app.get("/games/:id", (c) => {
     const game = findGame(c.req.param("id"));
     if (!game) return c.notFound();
-    if (!game.state.isFinished) return c.html(<GamePage game={game} names={names()} />);
+    if (!game.state.isFinished) {
+      return c.html(<GamePage game={game.stored} snapshot={gameSnapshot(game, names())} />);
+    }
     return c.html(<GameDetailPage game={game} names={names()} isLatest={isLatestOfRunning(game)} />);
   });
 
   // Requests that change a game read the body before the game: from reading
   // the game to saving there is no await, so two quick taps cannot both act
   // on the same old state.
-
-  app.post("/games/:id/visits", async (c) => {
-    const body = await c.req.parseBody();
-    const game = findGame(c.req.param("id"));
-    if (!game) return c.notFound();
-    if (game.state.isFinished || game.state.openVisit) return c.redirect(`/games/${game.stored.id}`, 303);
-    const input = text(body.input);
-    const current = game.state.players.find((p) => p.playerId === game.state.currentPlayerId)!;
-    const rules = { remaining: current.remaining, doubleOut: game.stored.rules.doubleOut };
-
-    const parsed = parseVisit(input);
-    const visit = parsed.ok ? withCheckoutDetails(parsed.value, rules.remaining, body) : null;
-    const error = parsed.ok ? checkoutError(visit!, rules) ?? shortVisitError(visit!, rules) : parsed.error;
-    if (error) return c.html(<GamePage game={game} names={names()} error={error} input={input} />, 400);
-
-    store.addVisit(game.stored.id, current.playerId, visit!, now().toISOString());
-    return c.redirect(`/games/${game.stored.id}`, 303);
-  });
 
   app.post("/games/:id/undo", (c) => {
     const game = findGame(c.req.param("id"));
@@ -622,25 +598,6 @@ function proposeFor(view: TournamentView, players: number[], today: string) {
     standingPlaces: new Map(view.standings.map((row) => [row.playerId, row.place])),
     hasHistory: finished.length > 0 || [...view.startPoints.values()].some((points) => points !== 0),
   }, randomShuffle);
-}
-
-/** Every dart is saved, so a visit listing darts needs all three unless it ends early. */
-function shortVisitError(visit: Visit, rules: ScoringRules): string | null {
-  const ended = scoreVisit(visit, rules).kind !== "scored";
-  return visit.kind === "darts" && visit.darts.length < DARTS_PER_VISIT && !ended
-    ? "Bitte alle drei Darts eingeben, 0 für einen Fehlwurf."
-    : null;
-}
-
-/** Total visits carry the dart count and double only when they would end the game. */
-function withCheckoutDetails(visit: Visit, remaining: number, body: Record<string, unknown>): Visit {
-  if (visit.kind !== "total" || visit.total !== remaining) return visit;
-  const darts = Number(text(body.dartsUsed));
-  return {
-    ...visit,
-    dartsUsed: darts === 1 || darts === 2 ? darts : 3,
-    endsOnDouble: text(body.endsOnDouble) === "1",
-  };
 }
 
 /** Players listed on the tournament form: active ones and anyone with imported points. */

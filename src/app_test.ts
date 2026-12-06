@@ -147,19 +147,20 @@ Deno.test("a whole tournament day: players, tournament, game, undo, stats", asyn
   assertEquals(created.location, "/games/1");
   assertEquals((await request("/games/new")).location, "/games/1", "one open game at a time");
 
-  const visit = (input: string, extra: Record<string, string> = {}) =>
-    request("/games/1/visits", { form: { input, dartsUsed: "3", endsOnDouble: "0", ...extra } });
-  assertEquals((await visit("179")).status, 400);
-  await visit("180"); // Ben 121
-  await visit("T20+T20+T20"); // Anna 121
-  assertEquals((await visit("121", { dartsUsed: "1" })).status, 400, "121 needs more than one dart");
-  await visit("121", { dartsUsed: "3" }); // Ben checks out and Anna is last
+  const visit = async (...darts: [segment: number, multiplier: 1 | 2 | 3][]) => {
+    for (const [segment, multiplier] of darts) {
+      await request("/games/1/darts", { json: { segment, multiplier } });
+    }
+  };
+  await visit([20, 3], [20, 3], [20, 3]); // Ben 121
+  await visit([20, 3], [20, 3], [20, 3]); // Anna 121
+  await visit([20, 3], [20, 3], [1, 1]); // Ben checks out and Anna is last
   const finished = await request("/games/1");
   assertStringIncludes(finished.html, "Ben gewinnt.");
 
   await request("/games/1/undo", { form: {} });
-  assertStringIncludes((await request("/games/1")).html, "Aufnahme von");
-  await visit("T20+T20+1");
+  assertStringIncludes((await request("/games/1")).html, 'id="game-state"');
+  await visit([1, 1]);
   assertStringIncludes((await request("/games/1")).html, "Ben gewinnt.");
 
   const overview = await request("/");
