@@ -23,7 +23,7 @@ Ready to try it? Jump to the [installation instructions](#installation).
 - Any start score from 2 to 9999 (301 and 501 one tap away), with single out or double out per game.
 - The game runs until one player is left, who takes last place. Places give 5, 3, 2 and 1 points; fifth place
   and below give none.
-- Undo for the last visit, also right after a game has ended, so a wrong checkout can be fixed.
+- Undo for the last dart, also right after a game has ended, so a wrong checkout can be fixed.
 
 ### Tournament
 
