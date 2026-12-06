@@ -3,12 +3,15 @@
  *
  * The stored visits are the only truth about a game. Points left, whose turn
  * it is, places and tournament points are always derived here, so undoing a
- * visit can never leave them out of step.
+ * dart can never leave them out of step.
  *
  * @module
  */
 
-import { scoreVisit, type Visit, type VisitOutcome } from "./darts.ts";
+import { scoreVisit, type Visit, visitDarts, type VisitOutcome } from "./darts.ts";
+
+/** Darts in a full visit. */
+export const DARTS_PER_VISIT = 3;
 
 /** How a game is played. Fixed when the game starts. */
 export interface GameRules {
@@ -48,7 +51,13 @@ export interface GameState {
   readonly isFinished: boolean;
   /** Player ids by place, best first. Complete once the game is over. */
   readonly placings: readonly number[];
+  /** Visits that are over, in the order they were thrown. */
   readonly visits: readonly ScoredVisit[];
+  /**
+   * The current player's visit while it still takes darts, else `null`.
+   * Its points already count in the player's `remaining`.
+   */
+  readonly openVisit: ScoredVisit | null;
 }
 
 /** Tournament points for a place: 5, 3, 2 and 1 for first to fourth, else 0. */
@@ -61,6 +70,10 @@ export function pointsForPlace(place: number): number {
  *
  * Players throw in `order`, skipping those who have checked out. When only
  * one player is left, that player takes last place and the game is over.
+ *
+ * A visit is over after three darts, a bust or a checkout, or when it
+ * `endedEarly`. Only the last visit can be open: its player keeps the turn,
+ * and its darts count as they are.
  *
  * @param options.order Player ids in throw order; at least two, no repeats.
  * @param options.visits In the order they were thrown.
@@ -81,18 +94,28 @@ export function replayGame(
   }));
   const placings: number[] = [];
   const scored: ScoredVisit[] = [];
+  let openVisit: ScoredVisit | null = null;
   let turn = 0;
 
-  for (const played of visits) {
+  for (const [index, played] of visits.entries()) {
     const player = players[turn];
     if (placings.length === players.length || player.playerId !== played.playerId) {
       throw new Error(`Visit by player ${played.playerId} is out of turn.`);
     }
-    const outcome = scoreVisit(played.visit, {
-      remaining: player.remaining,
-      doubleOut: rules.doubleOut,
-    });
-    scored.push({ ...played, remainingBefore: player.remaining, outcome });
+    const scoredVisit: ScoredVisit = {
+      ...played,
+      remainingBefore: player.remaining,
+      outcome: scoreVisit(played.visit, { remaining: player.remaining, doubleOut: rules.doubleOut }),
+    };
+    const { outcome } = scoredVisit;
+    if (index === visits.length - 1 && isOpen(scoredVisit)) {
+      openVisit = { ...scoredVisit, outcome: { ...outcome, darts: visitDarts(played.visit).length } };
+      player.remaining -= outcome.points;
+      player.pointsScored += outcome.points;
+      player.dartsThrown += openVisit.outcome.darts;
+      break;
+    }
+    scored.push(scoredVisit);
     player.remaining -= outcome.points;
     player.pointsScored += outcome.points;
     player.dartsThrown += outcome.darts;
@@ -116,7 +139,14 @@ export function replayGame(
     isFinished,
     placings,
     visits: scored,
+    openVisit,
   };
+}
+
+/** Whether a visit, if it is the last one, still takes darts. */
+function isOpen(visit: ScoredVisit): boolean {
+  return visit.visit.kind === "darts" && !visit.visit.endedEarly &&
+    visit.visit.darts.length < DARTS_PER_VISIT && visit.outcome.kind === "scored";
 }
 
 /** The index of the next player still in the game, or `from` if there is none. */

@@ -18,8 +18,18 @@ import {
   SESSION_LIFETIME_MS,
   verifyPassword,
 } from "./auth.ts";
-import { checkoutError, parseVisit, type Visit } from "./domain/darts.ts";
+import {
+  checkoutError,
+  dart,
+  parseVisit,
+  scoreVisit,
+  type ScoringRules,
+  type Visit,
+} from "./domain/darts.ts";
+import { DARTS_PER_VISIT } from "./domain/game.ts";
+import { dartsCsv } from "./domain/export.ts";
 import { type OrderRule, proposeOrder, randomShuffle } from "./domain/order.ts";
+import { gameSnapshot } from "./domain/snapshot.ts";
 import { computeStandings } from "./domain/standings.ts";
 import { computePlayerStats } from "./domain/stats.ts";
 import type { Player, Store, Tournament } from "./store.ts";
@@ -311,29 +321,89 @@ export function createApp(options: AppOptions): Hono<{ Variables: { session: str
     return c.html(<GameDetailPage game={game} names={names()} isLatest={isLatestOfRunning(game)} />);
   });
 
+  // Requests that change a game read the body before the game: from reading
+  // the game to saving there is no await, so two quick taps cannot both act
+  // on the same old state.
+
   app.post("/games/:id/visits", async (c) => {
+    const body = await c.req.parseBody();
     const game = findGame(c.req.param("id"));
     if (!game) return c.notFound();
-    if (game.state.isFinished) return c.redirect(`/games/${game.stored.id}`, 303);
-    const body = await c.req.parseBody();
+    if (game.state.isFinished || game.state.openVisit) return c.redirect(`/games/${game.stored.id}`, 303);
     const input = text(body.input);
     const current = game.state.players.find((p) => p.playerId === game.state.currentPlayerId)!;
     const rules = { remaining: current.remaining, doubleOut: game.stored.rules.doubleOut };
 
     const parsed = parseVisit(input);
     const visit = parsed.ok ? withCheckoutDetails(parsed.value, rules.remaining, body) : null;
-    const error = parsed.ok ? checkoutError(visit!, rules) : parsed.error;
+    const error = parsed.ok ? checkoutError(visit!, rules) ?? shortVisitError(visit!, rules) : parsed.error;
     if (error) return c.html(<GamePage game={game} names={names()} error={error} input={input} />, 400);
 
-    store.addVisit(game.stored.id, current.playerId, visit!);
+    store.addVisit(game.stored.id, current.playerId, visit!, now().toISOString());
     return c.redirect(`/games/${game.stored.id}`, 303);
   });
 
   app.post("/games/:id/undo", (c) => {
     const game = findGame(c.req.param("id"));
     if (!game) return c.notFound();
-    if (!game.state.isFinished || isLatestOfRunning(game)) store.deleteLastVisit(game.stored.id);
+    if (mayUndo(game)) store.deleteLastDart(game.stored.id);
     return c.redirect(`/games/${game.stored.id}`, 303);
+  });
+
+  // The game screen's API. Each answers with the game's new GameSnapshot, or
+  // with {"error": "German message"}.
+
+  /** Records one dart, JSON body {"segment": 0 to 20 or 25, "multiplier": 1 to 3}. */
+  app.post("/games/:id/darts", async (c) => {
+    const body: unknown = await c.req.json().catch(() => null);
+    const game = findGame(c.req.param("id"));
+    if (!game) return c.json({ error: "Dieses Spiel gibt es nicht." }, 404);
+    if (game.state.isFinished) return c.json({ error: "Das Spiel ist schon vorbei." }, 409);
+    const { segment, multiplier } = (body ?? {}) as Record<string, unknown>;
+    const thrown = typeof segment === "number" && (multiplier === 1 || multiplier === 2 || multiplier === 3)
+      ? dart(segment, multiplier)
+      : null;
+    if (!thrown) return c.json({ error: "Dieses Feld gibt es nicht." }, 400);
+
+    store.addDart(game.stored.id, {
+      playerId: game.state.currentPlayerId!,
+      dart: thrown,
+      thrownAt: now().toISOString(),
+      newVisit: game.state.openVisit === null,
+    });
+    return c.json(gameSnapshot(findGame(c.req.param("id"))!, names()));
+  });
+
+  /** Takes back the last dart, also across visits and players. */
+  app.post("/games/:id/darts/undo", (c) => {
+    const game = findGame(c.req.param("id"));
+    if (!game) return c.json({ error: "Dieses Spiel gibt es nicht." }, 404);
+    if (!mayUndo(game)) return c.json({ error: "Dieses Spiel kann nicht mehr geändert werden." }, 409);
+    store.deleteLastDart(game.stored.id);
+    return c.json(gameSnapshot(findGame(c.req.param("id"))!, names()));
+  });
+
+  app.get("/export/darts.csv", (c) => {
+    const tournaments = new Map(store.listTournaments().map((t) => [t.id, t.name]));
+    const times = new Map(
+      store.listAllDarts().map((d) => [`${d.gameId}/${d.visitSeq}/${d.position}`, d.thrownAt]),
+    );
+    const games = store.listAllGames().map(replay).map(({ stored, state }) => ({
+      id: stored.id,
+      tournament: tournaments.get(stored.tournamentId) ?? "?",
+      number: stored.number,
+      day: stored.day,
+      state,
+    }));
+    const csv = dartsCsv(
+      games,
+      names(),
+      (game, visit, position) => times.get(`${game}/${visit}/${position}`) ?? null,
+    );
+    return c.body(csv, 200, {
+      "content-type": "text/csv; charset=utf-8",
+      "content-disposition": `attachment; filename="darts-${today()}.csv"`,
+    });
   });
 
   app.post("/games/:id/abort", (c) => {
@@ -452,6 +522,11 @@ export function createApp(options: AppOptions): Hono<{ Variables: { session: str
     return store.listPlayers().find((p) => p.id === Number(param)) ?? null;
   }
 
+  /** A running game can always be undone; a finished one only while it is the latest of the running tournament. */
+  function mayUndo(game: ReplayedGame): boolean {
+    return !game.state.isFinished || isLatestOfRunning(game);
+  }
+
   /** Whether a game is the newest of the running tournament, so undoing in it cannot change a later game's order. */
   function isLatestOfRunning(game: ReplayedGame): boolean {
     const running = store.activeTournament();
@@ -547,6 +622,14 @@ function proposeFor(view: TournamentView, players: number[], today: string) {
     standingPlaces: new Map(view.standings.map((row) => [row.playerId, row.place])),
     hasHistory: finished.length > 0 || [...view.startPoints.values()].some((points) => points !== 0),
   }, randomShuffle);
+}
+
+/** Every dart is saved, so a visit listing darts needs all three unless it ends early. */
+function shortVisitError(visit: Visit, rules: ScoringRules): string | null {
+  const ended = scoreVisit(visit, rules).kind !== "scored";
+  return visit.kind === "darts" && visit.darts.length < DARTS_PER_VISIT && !ended
+    ? "Bitte alle drei Darts eingeben, 0 für einen Fehlwurf."
+    : null;
 }
 
 /** Total visits carry the dart count and double only when they would end the game. */

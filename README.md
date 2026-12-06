@@ -43,13 +43,23 @@ Ready to try it? Jump to the [installation instructions](#installation).
 - Hits per field on a heat map of the board, with the most frequent fields listed.
 - The player page can be filtered by this tournament or all tournaments, and by single out or double out.
 
+### Data
+
+- Every dart is saved on its own row, with its field and the time it was thrown, so each game can be replayed
+  dart by dart.
+- Settings offers every dart of every game as a CSV download (tournament, game, day, player, visit, dart,
+  field, points, the visit's result and the time).
+- The database schema is versioned. At start the app runs any migrations the database has not had yet, each in
+  a transaction, so an update keeps all data.
+
 ### Security and quality
 
 - One shared password, stored as a PBKDF2 hash with 600,000 iterations, and changeable in the app.
 - The unlock cookie (HttpOnly, SameSite=Lax, Secure behind HTTPS) ends one hour after the last action.
   Changing the password signs out every other device.
 - Form posts from other sites are refused (CSRF check on the Origin header).
-- 24 tests cover the scoring rules, the throw order, the table, the statistics and whole request flows.
+- 30 tests cover the scoring rules, the throw order, the table, the statistics, the database migrations and
+  whole request flows.
 
 ## Tech stack
 
@@ -134,6 +144,9 @@ run `docker compose up -d` again.
 git pull
 docker compose up -d --build
 ```
+
+The app updates its database by itself when it starts. An older app refuses to open a database that a newer
+one has updated, so take a backup before going back to an older version.
 
 ### Backups
 

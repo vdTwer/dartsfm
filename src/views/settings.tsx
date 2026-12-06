@@ -105,6 +105,16 @@ export function SettingsPage(props: {
       <section class="card">
         <div class="head">
           <div class="stack" style="gap: 4px">
+            <h2>Rohdaten</h2>
+            <span class="muted small">Jeder geworfene Dart aller Spiele als CSV-Tabelle.</span>
+          </div>
+          <a class="button" href="/export/darts.csv" download>Herunterladen</a>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="head">
+          <div class="stack" style="gap: 4px">
             <h2>Dieses Gerät</h2>
             <span class="muted small">Bleibt entsperrt bis eine Stunde nach der letzten Aktion.</span>
           </div>

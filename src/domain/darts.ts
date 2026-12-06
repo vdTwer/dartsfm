@@ -23,12 +23,14 @@ export interface Dart {
  * One turn of up to three darts.
  *
  * - `darts`: each dart is known (keypad, board, or typed like `T20+5`).
- *   Holds 1 to 3 darts.
+ *   Holds 1 to 3 darts. `endedEarly` marks a visit that was entered as
+ *   whole with fewer than three darts listed (before every dart was saved);
+ *   it counts as three darts and takes no more.
  * - `total`: only the sum is known (typed like `60`). `dartsUsed` and
  *   `endsOnDouble` only matter when the visit ends the game.
  */
 export type Visit =
-  | { readonly kind: "darts"; readonly darts: readonly Dart[] }
+  | { readonly kind: "darts"; readonly darts: readonly Dart[]; readonly endedEarly?: boolean }
   | {
     readonly kind: "total";
     readonly total: number;
