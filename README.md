@@ -15,13 +15,12 @@ Ready to try it? Jump to the [installation instructions](#installation).
 
 ### Playing a game
 
-- Three ways to enter a visit: a keypad with one button per field (1 to 20, 25, D, T, 0), a tappable dartboard
-  with widened rings, or the normal keyboard (`60`, `T20+20+5`, `D16`, `Bull`).
-- Darts entered one by one are scored as they are thrown, so a visit is sent by itself after the third dart, a
-  checkout or a bust.
+- All players side by side, with a keypad below: one button per field (1 to 20, 25, D, T, 0) and delete.
+- Every tap is stored as one dart and the scores update at once, without reloading the page. A visit ends by
+  itself after the third dart, a checkout or a bust.
+- A deep thump on every press (can be switched off). Quick taps such as 15, 15, 15 all count, and a double tap
+  never zooms on an iPad.
 - Any start score from 2 to 9999 (301 and 501 one tap away), with single out or double out per game.
-- A typed total that ends the game asks how many darts it took, and the server refuses impossible finishes,
-  such as 61 with one dart.
 - The game runs until one player is left, who takes last place. Places give 5, 3, 2 and 1 points; fifth place
   and below give none.
 - Undo for the last visit, also right after a game has ended, so a wrong checkout can be fixed.
