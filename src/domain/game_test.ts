@@ -58,6 +58,33 @@ Deno.test("replayGame: a bust keeps the score", () => {
   assertEquals(state.currentPlayerId, BEN);
 });
 
+Deno.test("replayGame: the last visit stays open until three darts, a bust or a checkout", () => {
+  const open = replayGame({ rules, order: [ANNA, BEN], visits: play([ANNA, "T20+5"]) });
+  assertEquals(open.currentPlayerId, ANNA, "Anna keeps the turn");
+  assertEquals(open.visits, []);
+  assertEquals(open.openVisit?.outcome, { kind: "scored", points: 65, darts: 2 });
+  assertEquals([open.players[0].remaining, open.players[0].dartsThrown], [236, 2], "the score is live");
+
+  const full = replayGame({ rules, order: [ANNA, BEN], visits: play([ANNA, "T20+5+1"]) });
+  assertEquals([full.currentPlayerId, full.openVisit], [BEN, null]);
+
+  const bust = replayGame({
+    rules: { startScore: 40, doubleOut: true },
+    order: [ANNA, BEN],
+    visits: play([ANNA, "T13+1"]),
+  });
+  assertEquals([bust.currentPlayerId, bust.openVisit, bust.players[0].remaining], [BEN, null, 40]);
+
+  // Entered as a whole before every dart was saved: over, and three darts.
+  const short = visit("T20+5");
+  const old = replayGame({
+    rules,
+    order: [ANNA, BEN],
+    visits: [{ playerId: ANNA, visit: short.kind === "darts" ? { ...short, endedEarly: true } : short }],
+  });
+  assertEquals([old.currentPlayerId, old.players[0].dartsThrown, old.openVisit], [BEN, 3, null]);
+});
+
 Deno.test("replayGame refuses a visit out of turn", () => {
   assertThrows(() => replayGame({ rules, order: [ANNA, BEN], visits: play([BEN, "20"]) }));
   assertThrows(() =>

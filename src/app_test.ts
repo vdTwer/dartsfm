@@ -24,10 +24,16 @@ async function setup() {
   });
   let cookie = "";
 
-  const request = async (path: string, init: { form?: Record<string, string | string[]> } = {}) => {
+  const request = async (
+    path: string,
+    init: { form?: Record<string, string | string[]>; json?: unknown } = {},
+  ) => {
     const headers = new Headers({ origin: ORIGIN, host: HOST, "x-forwarded-proto": "https", cookie });
-    let body: URLSearchParams | undefined;
-    if (init.form) {
+    let body: URLSearchParams | string | undefined;
+    if (init.json !== undefined) {
+      body = JSON.stringify(init.json);
+      headers.set("content-type", "application/json");
+    } else if (init.form) {
       body = new URLSearchParams();
       for (const [name, value] of Object.entries(init.form)) {
         for (const item of [value].flat()) body.append(name, item);
@@ -141,19 +147,20 @@ Deno.test("a whole tournament day: players, tournament, game, undo, stats", asyn
   assertEquals(created.location, "/games/1");
   assertEquals((await request("/games/new")).location, "/games/1", "one open game at a time");
 
-  const visit = (input: string, extra: Record<string, string> = {}) =>
-    request("/games/1/visits", { form: { input, dartsUsed: "3", endsOnDouble: "0", ...extra } });
-  assertEquals((await visit("179")).status, 400);
-  await visit("180"); // Ben 121
-  await visit("T20+T20+T20"); // Anna 121
-  assertEquals((await visit("121", { dartsUsed: "1" })).status, 400, "121 needs more than one dart");
-  await visit("121", { dartsUsed: "3" }); // Ben checks out and Anna is last
+  const visit = async (...darts: [segment: number, multiplier: 1 | 2 | 3][]) => {
+    for (const [segment, multiplier] of darts) {
+      await request("/games/1/darts", { json: { segment, multiplier } });
+    }
+  };
+  await visit([20, 3], [20, 3], [20, 3]); // Ben 121
+  await visit([20, 3], [20, 3], [20, 3]); // Anna 121
+  await visit([20, 3], [20, 3], [1, 1]); // Ben checks out and Anna is last
   const finished = await request("/games/1");
   assertStringIncludes(finished.html, "Ben gewinnt.");
 
   await request("/games/1/undo", { form: {} });
-  assertStringIncludes((await request("/games/1")).html, "Aufnahme von");
-  await visit("T20+T20+1");
+  assertStringIncludes((await request("/games/1")).html, 'id="game-state"');
+  await visit([1, 1]);
   assertStringIncludes((await request("/games/1")).html, "Ben gewinnt.");
 
   const overview = await request("/");
@@ -165,6 +172,87 @@ Deno.test("a whole tournament day: players, tournament, game, undo, stats", asyn
   // The next game the same day reverses the last game: Anna was last, so she starts.
   assertStringIncludes((await request("/games/new")).html, "Letztes Spiel rückwärts");
   assert(store.listGames(1).length === 1);
+});
+
+Deno.test("the game screen records and takes back single darts", async () => {
+  const { store, request, login, advance } = await setup();
+  await login();
+  await request("/players", { form: { name: "Anna" } });
+  await request("/players", { form: { name: "Ben" } });
+  await request("/tournaments", { form: { name: "Winter" } });
+  const [anna, ben] = store.listPlayers();
+  const order = `${anna.id},${ben.id}`;
+  await request("/games", {
+    form: {
+      form: "1",
+      p: [String(anna.id), String(ben.id)],
+      start: "other",
+      custom: "101",
+      out: "double",
+      order,
+      rule: "manual",
+    },
+  });
+  const throwDart = async (segment: unknown, multiplier: unknown) => {
+    advance(1000);
+    const response = await request("/games/1/darts", { json: { segment, multiplier } });
+    return { status: response.status, body: JSON.parse(response.html) };
+  };
+  const undo = async () => JSON.parse((await request("/games/1/darts/undo", { form: {} })).html);
+
+  // Two quick taps at once both land in Anna's visit.
+  const [, second] = await Promise.all([throwDart(20, 3), throwDart(0, 1)]);
+  assertEquals(second.body.currentPlayerId, anna.id, "Anna has a dart left");
+  assertEquals(second.body.openDarts, ["T20", "0"]);
+  assertEquals(second.body.players[0].remaining, 41, "the score is live");
+  assertEquals((await throwDart(0, 3)).status, 400, "no such field: a miss is never a triple");
+  assertEquals((await throwDart("20", 1)).status, 400);
+  assertEquals((await throwDart(25, 3)).status, 400, "no triple bull");
+
+  // T15 overshoots the 41 left: a bust, and Ben's turn.
+  const bust = await throwDart(15, 3);
+  assertEquals(bust.body.currentPlayerId, ben.id);
+  assertEquals(bust.body.lastVisit, {
+    playerId: anna.id,
+    kind: "bust",
+    points: 0,
+    darts: ["T20", "0", "T15"],
+  });
+  assertEquals(bust.body.players.map((p: { remaining: number }) => p.remaining), [101, 101]);
+
+  // Undo goes back across players, one dart at a time.
+  const back = await undo();
+  assertEquals([back.currentPlayerId, back.openDarts], [anna.id, ["T20", "0"]]);
+  await throwDart(0, 1);
+
+  await throwDart(20, 3);
+  await throwDart(1, 1);
+  await throwDart(20, 2); // Ben checks out with T20 + 1 + D20; Anna is last.
+  const finished = await request("/games/1/darts", { json: { segment: 1, multiplier: 1 } });
+  assertEquals(finished.status, 409);
+  const game = store.getGame(1)!;
+  assertEquals(game.visits.length, 2);
+
+  // Every dart is saved with its time, and the export lists each one.
+  const darts = store.listAllDarts();
+  assertEquals(darts.length, 6);
+  assertEquals(darts.every((d) => d.thrownAt !== null), true);
+  const csv = await request("/export/darts.csv");
+  const lines = csv.html.trim().split("\r\n");
+  assertEquals(
+    lines[0],
+    "tournament,game,day,player,visit,dart,field,segment,multiplier,points,visit_result,visit_points,thrown_at",
+  );
+  assertEquals(lines.length, 7);
+  assertStringIncludes(lines[1], "Winter,1,2026-12-05,Anna,1,1,T20,20,3,60,scored,60,2026-12-05T18:00:");
+  assertStringIncludes(lines[6], "Winter,1,2026-12-05,Ben,2,3,D20,20,2,40,checkout,101,2026-12-05T18:00:");
+
+  // The latest game of a running tournament can be reopened by undo.
+  const reopened = await undo();
+  assertEquals([reopened.finished, reopened.currentPlayerId, reopened.openDarts], [false, ben.id, [
+    "T20",
+    "1",
+  ]]);
 });
 
 Deno.test("a tournament cannot end while a game runs", async () => {

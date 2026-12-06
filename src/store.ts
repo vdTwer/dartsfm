@@ -3,15 +3,22 @@
  *
  * This is the only module that reads or writes the database. Methods are
  * either commands (they change data and return at most a new id) or queries
- * (they only read).
+ * (they only read). The schema lives in `migrations.ts`.
+ *
+ * Invariants the commands keep:
+ * - At most one tournament has `ended_at` null.
+ * - Replaying a game's visits in `seq` order never throws (see `replayGame`):
+ *   callers only add darts and visits for the current player.
+ * - A visit has a `total` or at least one dart, never both.
  *
  * @module
  */
 
 import { DatabaseSync } from "node:sqlite";
-import type { Visit } from "./domain/darts.ts";
+import type { Dart, Visit } from "./domain/darts.ts";
 import type { GameRules, PlayedVisit } from "./domain/game.ts";
 import type { OrderRule } from "./domain/order.ts";
+import { migrate } from "./migrations.ts";
 
 export interface Player {
   readonly id: number;
@@ -44,60 +51,16 @@ export interface StoredGame {
   readonly visits: readonly PlayedVisit[];
 }
 
-const SCHEMA = `
-  create table if not exists settings (
-    key text primary key,
-    value text not null
-  );
-  create table if not exists sessions (
-    token text primary key,
-    expires_at integer not null
-  );
-  create table if not exists players (
-    id integer primary key,
-    name text not null unique collate nocase,
-    active integer not null default 1
-  );
-  -- Invariant: at most one tournament has ended_at null.
-  create table if not exists tournaments (
-    id integer primary key,
-    name text not null,
-    started_at text not null,
-    ended_at text
-  );
-  create table if not exists start_points (
-    tournament_id integer not null references tournaments(id),
-    player_id integer not null references players(id),
-    points integer not null,
-    primary key (tournament_id, player_id)
-  );
-  create table if not exists games (
-    id integer primary key,
-    tournament_id integer not null references tournaments(id),
-    number integer not null,
-    day text not null,
-    start_score integer not null,
-    double_out integer not null,
-    order_rule text not null,
-    created_at text not null
-  );
-  create table if not exists game_players (
-    game_id integer not null references games(id) on delete cascade,
-    player_id integer not null references players(id),
-    position integer not null,
-    primary key (game_id, player_id)
-  );
-  -- Invariant: replaying a game's visits in seq order never throws
-  -- (see replayGame). Only visits for the current player are added.
-  create table if not exists visits (
-    id integer primary key,
-    game_id integer not null references games(id) on delete cascade,
-    seq integer not null,
-    player_id integer not null references players(id),
-    visit text not null,
-    unique (game_id, seq)
-  );
-`;
+/** When a stored dart was thrown; its field comes with its game's visits. */
+export interface StoredDart {
+  readonly gameId: number;
+  /** The visit's place in its game, from 1. */
+  readonly visitSeq: number;
+  /** 1 to 3 within the visit. */
+  readonly position: number;
+  /** ISO time, or `null` for darts entered before each dart was saved. */
+  readonly thrownAt: string | null;
+}
 
 type Row = Record<string, string | number | null>;
 
@@ -105,11 +68,15 @@ type Row = Record<string, string | number | null>;
 export class Store {
   #db: DatabaseSync;
 
-  /** Opens (and if needed creates) the database at `path`; `:memory:` for tests. */
+  /**
+   * Opens the database at `path` (`:memory:` for tests), creating it if needed,
+   * and brings its schema up to date.
+   */
   constructor(path: string) {
     this.#db = new DatabaseSync(path);
-    this.#db.exec("pragma foreign_keys = on; pragma journal_mode = wal;");
-    this.#db.exec(SCHEMA);
+    this.#db.exec("pragma journal_mode = wal");
+    migrate(this.#db);
+    this.#db.exec("pragma foreign_keys = on");
   }
 
   close(): void {
@@ -300,26 +267,116 @@ export class Store {
   }
 
   /**
-   * Appends a visit. The caller must have checked, by replaying the game, that
-   * it is `playerId`'s turn and the game is not over.
+   * Appends a whole visit, as typed. The caller must have checked, by
+   * replaying the game, that it is `playerId`'s turn, no visit is open and
+   * the game is not over.
    */
-  addVisit(gameId: number, playerId: number, visit: Visit): void {
-    this.#run(
-      `insert into visits (game_id, seq, player_id, visit)
-       values (?, (select coalesce(max(seq), 0) + 1 from visits where game_id = ?), ?, ?)`,
-      gameId,
-      gameId,
-      playerId,
-      JSON.stringify(visit),
+  addVisit(gameId: number, playerId: number, visit: Visit, at: string): void {
+    this.#transaction(() => {
+      const visitId = this.#insertVisit(gameId, playerId, visit.kind === "total" ? visit : null);
+      if (visit.kind === "darts") {
+        visit.darts.forEach((d, index) => this.#insertDart(visitId, index + 1, d, at));
+      }
+    });
+  }
+
+  /**
+   * Records one dart.
+   *
+   * @param options.newVisit `true` starts a visit with this dart; `false`
+   *   adds it to the game's last visit. The caller decides by replaying the
+   *   game: a new visit when none is open, and only for the current player.
+   */
+  addDart(
+    gameId: number,
+    options: { playerId: number; dart: Dart; thrownAt: string; newVisit: boolean },
+  ): void {
+    this.#transaction(() => {
+      if (options.newVisit) {
+        this.#insertDart(
+          this.#insertVisit(gameId, options.playerId, null),
+          1,
+          options.dart,
+          options.thrownAt,
+        );
+        return;
+      }
+      const last = this.#get(
+        `select v.id, v.total, count(d.id) as darts from visits v left join darts d on d.visit_id = v.id
+         where v.game_id = ? group by v.id order by v.seq desc limit 1`,
+        gameId,
+      );
+      if (!last || last.total !== null) throw new Error(`Game ${gameId} has no visit to add a dart to.`);
+      this.#insertDart(Number(last.id), Number(last.darts) + 1, options.dart, options.thrownAt);
+    });
+  }
+
+  /**
+   * Removes the game's last dart, and its visit once that has no darts left.
+   * A visit typed as a sum goes as a whole. Does nothing for a game without visits.
+   */
+  deleteLastDart(gameId: number): void {
+    this.#transaction(() => {
+      const last = this.#get(
+        "select id, total from visits where game_id = ? order by seq desc limit 1",
+        gameId,
+      );
+      if (!last) return;
+      if (last.total === null) {
+        this.#run(
+          "delete from darts where visit_id = ? and position = (select max(position) from darts where visit_id = ?)",
+          last.id!,
+          last.id!,
+        );
+      }
+      this.#run(
+        "delete from visits where id = ? and not exists (select 1 from darts where visit_id = ?)",
+        last.id!,
+        last.id!,
+      );
+    });
+  }
+
+  /** Every dart of every game, in the order thrown, for export. */
+  listAllDarts(): StoredDart[] {
+    return this.#all(
+      `select v.game_id, v.seq, d.position, d.thrown_at from darts d join visits v on v.id = d.visit_id
+       order by v.game_id, v.seq, d.position`,
+    ).map((row) => ({
+      gameId: Number(row.game_id),
+      visitSeq: Number(row.seq),
+      position: Number(row.position),
+      thrownAt: row.thrown_at === null ? null : String(row.thrown_at),
+    }));
+  }
+
+  #insertVisit(
+    gameId: number,
+    playerId: number,
+    total: { total: number; dartsUsed: number; endsOnDouble: boolean } | null,
+  ): number {
+    return Number(
+      this.#run(
+        `insert into visits (game_id, seq, player_id, total, darts_used, ends_on_double)
+         values (?, (select coalesce(max(seq), 0) + 1 from visits where game_id = ?), ?, ?, ?, ?)`,
+        gameId,
+        gameId,
+        playerId,
+        total?.total ?? null,
+        total?.dartsUsed ?? null,
+        total === null ? null : total.endsOnDouble ? 1 : 0,
+      ).lastInsertRowid,
     );
   }
 
-  /** Removes a game's latest visit, if it has one. */
-  deleteLastVisit(gameId: number): void {
+  #insertDart(visitId: number, position: number, d: Dart, thrownAt: string): void {
     this.#run(
-      "delete from visits where game_id = ? and seq = (select max(seq) from visits where game_id = ?)",
-      gameId,
-      gameId,
+      "insert into darts (visit_id, position, segment, multiplier, thrown_at) values (?, ?, ?, ?, ?)",
+      visitId,
+      position,
+      d.segment,
+      d.multiplier,
+      thrownAt,
     );
   }
 
@@ -333,7 +390,13 @@ export class Store {
       ...ids,
     );
     const visits = this.#all(
-      `select game_id, player_id, visit from visits where game_id in (${marks}) order by game_id, seq`,
+      `select id, game_id, player_id, total, darts_used, ends_on_double, ended_early from visits
+       where game_id in (${marks}) order by game_id, seq`,
+      ...ids,
+    );
+    const darts = this.#all(
+      `select d.visit_id, d.segment, d.multiplier from darts d join visits v on v.id = d.visit_id
+       where v.game_id in (${marks}) order by d.visit_id, d.position`,
       ...ids,
     );
     return games.map((g) => ({
@@ -345,12 +408,14 @@ export class Store {
       order: players.filter((p) => p.game_id === g.id).map((p) => Number(p.player_id)),
       orderRule: String(g.order_rule) as OrderRule,
       createdAt: String(g.created_at),
-      visits: visits.filter((v) => v.game_id === g.id)
-        .map((v) => ({ playerId: Number(v.player_id), visit: JSON.parse(String(v.visit)) as Visit })),
+      visits: visits.filter((v) => v.game_id === g.id).map((v) => ({
+        playerId: Number(v.player_id),
+        visit: toVisit(v, darts.filter((d) => d.visit_id === v.id)),
+      })),
     }));
   }
 
-  #run(sql: string, ...params: (string | number)[]) {
+  #run(sql: string, ...params: (string | number | null)[]) {
     return this.#db.prepare(sql).run(...params);
   }
 
@@ -373,6 +438,23 @@ export class Store {
       throw error;
     }
   }
+}
+
+/** A visit from its row and its dart rows in order. */
+function toVisit(row: Row, darts: readonly Row[]): Visit {
+  if (row.total !== null) {
+    return {
+      kind: "total",
+      total: Number(row.total),
+      dartsUsed: Number(row.darts_used) as 1 | 2 | 3,
+      endsOnDouble: row.ends_on_double === 1,
+    };
+  }
+  const visit: Visit = {
+    kind: "darts",
+    darts: darts.map((d) => ({ segment: Number(d.segment), multiplier: Number(d.multiplier) as 1 | 2 | 3 })),
+  };
+  return row.ended_early === 1 ? { ...visit, endedEarly: true } : visit;
 }
 
 function toTournament(row: Row): Tournament {

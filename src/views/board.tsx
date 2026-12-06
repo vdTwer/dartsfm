@@ -1,8 +1,8 @@
 /**
- * The dartboard as SVG, for tapping darts in and for the hit map.
+ * The dartboard as SVG, for the hit map.
  *
  * The rings are wider than on a real board so the doubles and triples are
- * easy to hit on a tablet.
+ * easy to see.
  *
  * @module
  */
@@ -27,8 +27,6 @@ interface Field {
   readonly dart: Dart;
   /** SVG path of the field. */
   readonly path: string;
-  /** Whether the field is dark on a real board (black or red). */
-  readonly dark: boolean;
 }
 
 /** Every field of the board, singles twice (inner and outer). */
@@ -40,38 +38,12 @@ function fields(): Field[] {
       result.push({
         dart: { segment, multiplier: ring.multiplier },
         path: sector(ring.inner, ring.outer, start, start + 18),
-        dark: index % 2 === 0,
       });
     }
   });
-  result.push({ dart: { segment: 25, multiplier: 1 }, path: ring(OUTER_BULL, BULL), dark: false });
-  result.push({ dart: { segment: 25, multiplier: 2 }, path: ring(BULL, 0), dark: true });
+  result.push({ dart: { segment: 25, multiplier: 1 }, path: ring(OUTER_BULL, BULL) });
+  result.push({ dart: { segment: 25, multiplier: 2 }, path: ring(BULL, 0) });
   return result;
-}
-
-/** The board with every field a button carrying `data-dart`, e.g. `T20`. */
-export function InputBoard() {
-  return (
-    <svg class="board" viewBox="-200 -200 400 400" role="group" aria-label="Dartscheibe">
-      <circle r="199" fill="#0b0c0e" />
-      {fields().map((field) => {
-        const label = formatDart(field.dart);
-        return (
-          <path
-            d={field.path}
-            fill={colour(field)}
-            stroke="#3a3f48"
-            stroke-width="0.8"
-            data-dart={dartCode(field.dart)}
-            role="button"
-            tabindex="0"
-            aria-label={label}
-          />
-        );
-      })}
-      <Numbers fill="#f2efe8" />
-    </svg>
-  );
 }
 
 /**
@@ -123,17 +95,6 @@ function Numbers(props: { fill: string }) {
       })}
     </g>
   );
-}
-
-/** The code the keypad and parser use: `S20`, `D20`, `T20`, `S25`, `D25`. */
-function dartCode(d: Dart): string {
-  return `${["S", "D", "T"][d.multiplier - 1]}${d.segment}`;
-}
-
-function colour(field: Field): string {
-  if (field.dart.segment === 25) return field.dart.multiplier === 2 ? "#c8372d" : "#1e7a4c";
-  if (field.dart.multiplier === 1) return field.dark ? "#1b1a17" : "#efe6d2";
-  return field.dark ? "#c8372d" : "#1e7a4c";
 }
 
 function point(radius: number, degrees: number): string {
