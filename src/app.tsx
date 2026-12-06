@@ -82,6 +82,12 @@ export function createApp(options: AppOptions): Hono<{ Variables: { session: str
   const names = () => new Map(store.listPlayers().map((p) => [p.id, p.name]));
   const today = () => dayIn(now(), timeZone);
 
+  // Browsers must ask again every time, so an update never pairs a new page
+  // with an old cached script or style sheet.
+  app.use("/static/*", async (c, next) => {
+    await next();
+    c.header("Cache-Control", "no-cache");
+  });
   app.use("/static/*", serveStatic({ root: "./" }));
   // Form posts must come from this site. Behind Caddy the app itself speaks
   // plain HTTP, so compare hosts, not full origins with their scheme.

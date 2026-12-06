@@ -270,3 +270,12 @@ Deno.test("a tournament cannot end while a game runs", async () => {
   assertEquals((await request("/tournament/end", { form: {} })).location, "/");
   assertEquals(store.activeTournament(), null);
 });
+
+Deno.test("static files are revalidated, so an update never mixes old and new assets", async () => {
+  const { store } = await setup();
+  const app = createApp({ store, timeZone: "Europe/Berlin" });
+  const response = await app.request("http://localhost/static/style.css");
+  assertEquals(response.status, 200);
+  assertEquals(response.headers.get("cache-control"), "no-cache");
+  await response.body?.cancel();
+});
