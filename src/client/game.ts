@@ -1,148 +1,189 @@
 /// <reference lib="dom" />
 /**
- * The game screen in the browser: keypad, board and typed input.
+ * The game screen in the browser.
  *
- * Taps add darts to the input line. The visit is sent by itself after the
- * third dart, a checkout or a bust. A typed total that would end the game
- * asks how many darts it took first. The server checks everything again.
+ * Every tap is sent to the server as one dart, and the server answers with
+ * the whole game as a {@linkcode GameSnapshot}. Taps are sent one after
+ * another in the order they were made, so quick taps such as 15, 15, 15 all
+ * count. Until the server answers, the screen already shows the tapped darts
+ * and the score they leave. The server checks everything again.
  *
  * @module
  */
 
-import { parseVisit, scoreVisit } from "../domain/darts.ts";
+import { type Dart, dart, dartValue, formatDart, parseDart, scoreVisit } from "../domain/darts.ts";
+import type { GameSnapshot } from "../domain/snapshot.ts";
+import { thump, unlockSound } from "./sound.ts";
 
-const form = document.querySelector<HTMLFormElement>("#visit-form")!;
-const input = form.querySelector<HTMLInputElement>("#visit-input")!;
-const preview = form.querySelector<HTMLElement>("#visit-preview")!;
-const slots = [...form.querySelectorAll<HTMLElement>(".slot")];
-const dialog = document.querySelector<HTMLDialogElement>("#checkout-dialog")!;
-const rules = { remaining: Number(form.dataset.remaining), doubleOut: form.dataset.doubleOut === "1" };
-const hint = preview.textContent ?? "";
+const screen = document.querySelector<HTMLElement>(".game-screen")!;
+const gameId = screen.dataset.gameId!;
+const doubleOut = screen.dataset.doubleOut === "1";
+const status = document.querySelector<HTMLElement>("#status")!;
+const soundButton = document.querySelector<HTMLButtonElement>("[data-key='sound']")!;
+const average = new Intl.NumberFormat("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
-/** `D` or `T` when the next tapped field is a double or triple. */
+/** The game as the server last reported it. */
+let snapshot: GameSnapshot = JSON.parse(document.querySelector("#game-state")!.textContent!);
+/** Darts tapped but not yet answered by the server, oldest first. */
+let pending: Dart[] = [];
+/** `D` or `T` when the next field tapped is a double or triple. */
 let modifier: "D" | "T" | null = null;
+/** Requests run one at a time, in this chain. */
+let queue: Promise<void> = Promise.resolve();
+/** Goes up when a request fails, so the taps queued behind it are dropped. */
+let generation = 0;
+let soundOn = localStorage.getItem("darts-sound") !== "off";
 
-function darts(): string[] {
-  return input.value.split("+").map((part) => part.trim()).filter(Boolean);
+// Pointerdown fires for every touch, even for two quick taps on the same
+// button, where iOS may swallow the second click. Clicks still come from the
+// keyboard (detail 0), so the screen works without a touchscreen too.
+document.addEventListener("pointerdown", (event) => {
+  const button = (event.target as Element).closest<HTMLButtonElement>("button[data-key]");
+  if (!button || button.disabled) return;
+  event.preventDefault();
+  press(button);
+});
+document.addEventListener("click", (event) => {
+  const button = (event.target as Element).closest<HTMLButtonElement>("button[data-key]");
+  if (button && event.detail === 0) press(button);
+});
+// iOS lets audio start only from some events; touchend is one of them.
+document.addEventListener("touchend", () => soundOn && unlockSound(), { passive: true });
+
+function press(button: HTMLButtonElement): void {
+  const key = button.dataset.key!;
+  if (key === "sound") {
+    soundOn = !soundOn;
+    localStorage.setItem("darts-sound", soundOn ? "on" : "off");
+    render();
+    if (soundOn) thump();
+    return;
+  }
+  if (soundOn) thump();
+  button.classList.add("pressed");
+  setTimeout(() => button.classList.remove("pressed"), 120);
+
+  if (key === "D" || key === "T") {
+    modifier = modifier === key ? null : key;
+  } else if (key === "undo") {
+    modifier = null;
+    send("darts/undo");
+  } else {
+    const segment = Number(key);
+    const thrown = dart(segment, segment === 0 ? 1 : modifier === "T" ? 3 : modifier === "D" ? 2 : 1);
+    modifier = null;
+    if (thrown) {
+      pending.push(thrown);
+      send("darts", thrown);
+    }
+  }
+  render();
 }
 
-function setField(name: string, value: string): void {
-  form.querySelector<HTMLInputElement>(`input[name="${name}"]`)!.value = value;
+/** Queues a request. Its answer replaces the snapshot. */
+function send(path: string, thrown?: Dart): void {
+  const sentIn = generation;
+  queue = queue.then(async () => {
+    if (sentIn !== generation) return;
+    try {
+      const response = await fetch(`/games/${gameId}/${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(thrown ? { segment: thrown.segment, multiplier: thrown.multiplier } : {}),
+      });
+      // An expired session answers with the login page.
+      if (!response.headers.get("content-type")?.includes("application/json")) {
+        location.assign("/login");
+        return;
+      }
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error ?? "Das hat nicht geklappt.");
+      snapshot = body;
+      if (thrown) pending.shift();
+      if (snapshot.finished) location.assign(`/games/${gameId}`);
+      render();
+    } catch (error) {
+      generation++;
+      pending = [];
+      render();
+      status.textContent = error instanceof TypeError
+        ? "Keine Verbindung zum Server. Bitte die letzten Darts prüfen."
+        : (error as Error).message;
+      status.className = "status bad";
+    }
+  });
 }
 
-function setModifier(next: "D" | "T" | null): void {
-  modifier = next;
-  for (const button of document.querySelectorAll<HTMLButtonElement>("[data-key='D'], [data-key='T']")) {
-    button.setAttribute("aria-pressed", String(button.dataset.key === modifier));
+/**
+ * The current player's visit so far, with the tapped darts the server has not
+ * answered yet. Darts beyond the third belong to the next player and wait
+ * for the server's answer.
+ */
+function openVisit(): { darts: Dart[]; remainingBefore: number } | null {
+  const current = snapshot.players.find((p) => p.id === snapshot.currentPlayerId);
+  if (!current) return null;
+  const confirmed = snapshot.openDarts.map((label) => {
+    const parsed = parseDart(label);
+    if (!parsed.ok) throw new Error(`Unknown dart ${label}`);
+    return parsed.value;
+  });
+  const remainingBefore = current.remaining + confirmed.reduce((sum, d) => sum + dartValue(d), 0);
+  return { darts: [...confirmed, ...pending].slice(0, 3), remainingBefore };
+}
+
+function render(): void {
+  const visit = openVisit();
+  const outcome = visit && visit.darts.length > 0
+    ? scoreVisit({ kind: "darts", darts: visit.darts }, { remaining: visit.remainingBefore, doubleOut })
+    : null;
+
+  for (const player of snapshot.players) {
+    const card = document.querySelector<HTMLElement>(`[data-player='${player.id}']`)!;
+    const isCurrent = player.id === snapshot.currentPlayerId;
+    const field = (role: string) => card.querySelector<HTMLElement>(`[data-role='${role}']`)!;
+    card.toggleAttribute("aria-current", isCurrent);
+    card.classList.toggle("done", player.place !== null);
+
+    const chip = field("chip");
+    chip.hidden = player.place === null && !isCurrent;
+    chip.textContent = player.place !== null ? `${player.place}. Platz` : "Am Oche";
+    chip.className = player.place !== null ? "chip good" : "chip first";
+
+    field("remaining").textContent = String(
+      isCurrent && visit && outcome ? visit.remainingBefore - outcome.points : player.remaining,
+    );
+    const shown = isCurrent && visit ? visit.darts : [];
+    [...field("slots").children].forEach((slot, index) => {
+      const d = shown.at(index);
+      slot.textContent = d ? formatDart(d) : "";
+      slot.classList.toggle("filled", d !== undefined);
+    });
+    field("slots").classList.toggle("bust", isCurrent && outcome?.kind === "bust");
+    field("meta").textContent = `Ø ${player.average === null ? "–" : average.format(player.average)} · ` +
+      `${player.dartsThrown} ${player.dartsThrown === 1 ? "Dart" : "Darts"}`;
+  }
+
+  for (const key of document.querySelectorAll<HTMLButtonElement>("#keypad [data-key='D'], [data-key='T']")) {
+    key.setAttribute("aria-pressed", String(key.dataset.key === modifier));
   }
   // There is no triple bull.
   document.querySelector<HTMLButtonElement>("#keypad [data-key='25']")!.disabled = modifier === "T";
+  soundButton.setAttribute("aria-pressed", String(soundOn));
+  soundButton.textContent = soundOn ? "Ton an" : "Ton aus";
+
+  status.className = `status ${snapshot.lastVisit?.kind ?? ""}`;
+  status.textContent = describeLastVisit();
 }
 
-/** Shows the darts in the slots and what the visit adds up to. */
-function render(): void {
-  const listed = darts();
-  slots.forEach((slot, index) => {
-    const part = listed.at(index);
-    const shown = part
-      ? part.toUpperCase().replace(/^S/, "").replace(/^(M|0)$/, "0").replace(/^(D25|50)$/, "Bull")
-      : "";
-    slot.textContent = shown || `${index + 1}. Dart`;
-    slot.classList.toggle("filled", shown !== "");
-  });
-  if (input.value.trim() === "") {
-    preview.textContent = hint;
-    return;
-  }
-  const parsed = parseVisit(input.value);
-  if (!parsed.ok) {
-    preview.textContent = parsed.error;
-    return;
-  }
-  const outcome = scoreVisit(parsed.value, rules);
-  preview.textContent = outcome.kind === "bust"
-    ? "Bust"
-    : `${outcome.points} Punkte${outcome.kind === "checkout" ? " · Checkout" : ""}`;
+/** `Anna: T20 T20 20 = 140`, `Bust! Anna bleibt auf 32.` or `Anna checkt 40 aus.` */
+function describeLastVisit(): string {
+  const last = snapshot.lastVisit;
+  if (!last) return "Erster Dart: Feld antippen, D oder T vorher für Doppel oder Triple.";
+  const name = snapshot.players.find((p) => p.id === last.playerId)?.name ?? "";
+  const darts = last.darts.join(" ");
+  if (last.kind === "bust") return `Bust! ${name}: ${darts}`;
+  if (last.kind === "checkout") return `${name} checkt ${last.points} aus: ${darts}`;
+  return `${name}: ${darts} = ${last.points}`;
 }
 
-/** Adds a dart like `T20`, `S5` or `M`, and sends the visit once it is decided. */
-function addDart(code: string): void {
-  input.value = [...darts(), code].join("+");
-  setModifier(null);
-  render();
-  const parsed = parseVisit(input.value);
-  if (!parsed.ok || parsed.value.kind !== "darts") return;
-  if (parsed.value.darts.length === 3 || scoreVisit(parsed.value, rules).kind !== "scored") {
-    form.requestSubmit();
-  }
-}
-
-function pressKey(key: string): void {
-  if (key === "D" || key === "T") setModifier(modifier === key ? null : key);
-  else if (key === "back") {
-    input.value = darts().slice(0, -1).join("+");
-    setModifier(null);
-    render();
-  } else if (key === "M") addDart("M");
-  else addDart(`${modifier ?? "S"}${key}`);
-}
-
-document.addEventListener("click", (event) => {
-  const target = event.target as Element;
-  const key = target.closest<HTMLElement>("[data-key]");
-  if (key) pressKey(key.dataset.key!);
-  const field = target.closest<SVGElement>("[data-dart]");
-  if (field) addDart(field.dataset.dart!);
-  const mode = target.closest<HTMLElement>("[data-mode]");
-  if (mode) {
-    event.preventDefault();
-    showMode(mode.dataset.mode === "board" ? "board" : "keypad");
-  }
-});
-
-// Board fields are focusable; Enter or Space taps them.
-document.addEventListener("keydown", (event) => {
-  const field = event.target instanceof Element ? event.target.closest<SVGElement>("[data-dart]") : null;
-  if (field && (event.key === "Enter" || event.key === " ")) {
-    event.preventDefault();
-    addDart(field.dataset.dart!);
-  }
-});
-
-input.addEventListener("input", render);
-
-form.addEventListener("submit", (event) => {
-  const parsed = parseVisit(input.value);
-  if (!parsed.ok) {
-    event.preventDefault();
-    preview.textContent = parsed.error;
-    return;
-  }
-  // A total that would end the game needs its dart count first.
-  if (parsed.value.kind === "total" && parsed.value.total === rules.remaining && !form.dataset.confirmed) {
-    event.preventDefault();
-    dialog.querySelector("h2")!.textContent = `Checkout ${parsed.value.total}`;
-    dialog.showModal();
-  }
-});
-
-dialog.addEventListener("close", () => {
-  if (dialog.returnValue !== "confirm") return;
-  const choice = new FormData(dialog.querySelector("form")!);
-  setField("dartsUsed", String(choice.get("darts") ?? "3"));
-  setField("endsOnDouble", choice.get("double") ? "1" : "0");
-  form.dataset.confirmed = "1";
-  form.requestSubmit();
-});
-
-function showMode(mode: "keypad" | "board"): void {
-  document.querySelector("#keypad")!.toggleAttribute("hidden", mode !== "keypad");
-  document.querySelector("#board")!.toggleAttribute("hidden", mode !== "board");
-  for (const link of document.querySelectorAll<HTMLElement>("[data-mode]")) {
-    link.setAttribute("aria-current", String(link.dataset.mode === mode));
-  }
-  localStorage.setItem("darts-input-mode", mode);
-}
-
-showMode(localStorage.getItem("darts-input-mode") === "board" ? "board" : "keypad");
 render();

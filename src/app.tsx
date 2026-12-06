@@ -317,7 +317,9 @@ export function createApp(options: AppOptions): Hono<{ Variables: { session: str
   app.get("/games/:id", (c) => {
     const game = findGame(c.req.param("id"));
     if (!game) return c.notFound();
-    if (!game.state.isFinished) return c.html(<GamePage game={game} names={names()} />);
+    if (!game.state.isFinished) {
+      return c.html(<GamePage game={game.stored} snapshot={gameSnapshot(game, names())} />);
+    }
     return c.html(<GameDetailPage game={game} names={names()} isLatest={isLatestOfRunning(game)} />);
   });
 

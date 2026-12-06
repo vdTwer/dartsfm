@@ -158,7 +158,7 @@ Deno.test("a whole tournament day: players, tournament, game, undo, stats", asyn
   assertStringIncludes(finished.html, "Ben gewinnt.");
 
   await request("/games/1/undo", { form: {} });
-  assertStringIncludes((await request("/games/1")).html, "Aufnahme von");
+  assertStringIncludes((await request("/games/1")).html, 'id="game-state"');
   await visit("T20+T20+1");
   assertStringIncludes((await request("/games/1")).html, "Ben gewinnt.");
 
