@@ -57,7 +57,7 @@ Ready to try it? Jump to the [installation instructions](#installation).
 - The unlock cookie (HttpOnly, SameSite=Lax, Secure behind HTTPS) ends one hour after the last action.
   Changing the password signs out every other device.
 - Form posts from other sites are refused (CSRF check on the Origin header).
-- 30 tests cover the scoring rules, the throw order, the table, the statistics, the database migrations and
+- 31 tests cover the scoring rules, the throw order, the table, the statistics, the database migrations and
   whole request flows.
 
 ## Tech stack

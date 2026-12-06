@@ -550,7 +550,7 @@ td:last-child {
   text-decoration: none;
 }
 .game-top form {
-  display: flex;
+  display: contents;
 }
 .game-top .button {
   min-height: 44px;
