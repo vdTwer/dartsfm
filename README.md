@@ -38,8 +38,8 @@ Ready to try it? Jump to the [installation instructions](#installation).
 - Start points carry over a tournament that began on paper.
 - Players can be added, renamed and set inactive at any time; old games and stats stay intact.
 - A history of every game with each visit, round by round, and an archive of ended tournaments.
-- Friendly games (Freundschaftsspiele), with or without a running tournament: they play like any game but
-  give no points, leave the table and the throw order alone, and are numbered on their own.
+- Friendly games (Freundschaftsspiele), with or without a running tournament: they play like any game but give
+  no points, leave the table and the throw order alone, and are numbered on their own.
 
 ### Statistics
 
