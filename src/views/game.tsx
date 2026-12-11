@@ -94,44 +94,41 @@ export function GamePage(props: {
 }
 
 /**
- * The 0 key: a zero with a face, cross-eyed and tongue out, a dart stuck in
- * its head. Lines take the key's text color.
+ * The 0 key: where did that dart go? A magnifying glass shaped like a 0
+ * searches, while the dart sails off out of the picture. Lines take the
+ * key's text color.
  */
 function MissIcon() {
   return (
     <svg class="miss-icon" viewBox="0 0 64 64" aria-hidden="true">
-      {/* The dart, stuck in the head at an angle; the head hides its point. */}
-      <g transform="translate(37 25) rotate(-45) scale(0.62)">
-        <path d="M-2 0 H8" stroke="#a3a7ae" stroke-width="3" />
-        <rect x="6" y="-4" width="15" height="8" rx="3" fill="#a3a7ae" />
-        <path d="M21 0 H29" stroke="currentColor" stroke-width="3" />
-        <path d="M26 0 L36 -9 H40 L34 0 L40 9 H36 Z" fill="#e0493e" />
-      </g>
-      {/* It is still wobbling. */}
-      <path
-        d="M46 8 Q48 4 52 3 M59 17 Q62 14 62 10"
-        fill="none"
+      {/* The glass: its rim is the 0. */}
+      <path d="M36 45 L47 59" stroke="currentColor" stroke-width="7" stroke-linecap="round" />
+      <ellipse
+        cx="25"
+        cy="31"
+        rx="14"
+        ry="19"
+        fill="currentColor"
+        fill-opacity="0.1"
         stroke="currentColor"
-        stroke-width="2"
+        stroke-width="5"
+      />
+      {/* The question in it. */}
+      <path
+        d="M20 25 Q20 19 25 19 Q30 19 30 24 Q30 28 25.5 30 L25 34"
+        fill="none"
+        stroke="#e0493e"
+        stroke-width="3.5"
         stroke-linecap="round"
       />
-      {/* The zero, the face. */}
-      <g transform="translate(0 3) scale(0.94)">
-        <ellipse cx="29" cy="38" rx="16" ry="22" fill="none" stroke="currentColor" stroke-width="6" />
-        <path
-          d="M20 30 l6 6 m0 -6 l-6 6 M32 30 l6 6 m0 -6 l-6 6"
-          stroke="currentColor"
-          stroke-width="2.5"
-          stroke-linecap="round"
-        />
-        <path
-          d="M21 46 Q25 43 29 46 T37 46"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2.5"
-          stroke-linecap="round"
-        />
-        <path d="M30 46.5 L35 46.5 Q35 53 32.5 53 Q30 53 30 46.5 Z" fill="#e0493e" />
+      <circle cx="25" cy="40" r="2.3" fill="#e0493e" />
+      {/* The dart, flying off with speed lines behind it. */}
+      <g transform="translate(45 13) rotate(-30) scale(0.6)">
+        <path d="M-5 -5 H-12 M-3 5 H-9" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" />
+        <path d="M0 -9 H4 L10 0 L4 9 H0 L6 0 Z" fill="#e0493e" />
+        <path d="M5 0 H13" stroke="currentColor" stroke-width="3" />
+        <rect x="12" y="-4" width="15" height="8" rx="3" fill="#a3a7ae" />
+        <path d="M26 0 H35" stroke="#a3a7ae" stroke-width="3" stroke-linecap="round" />
       </g>
     </svg>
   );
