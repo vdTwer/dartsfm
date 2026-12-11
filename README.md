@@ -38,6 +38,8 @@ Ready to try it? Jump to the [installation instructions](#installation).
 - Start points carry over a tournament that began on paper.
 - Players can be added, renamed and set inactive at any time; old games and stats stay intact.
 - A history of every game with each visit, round by round, and an archive of ended tournaments.
+- Friendly games (Freundschaftsspiele), with or without a running tournament: they play like any game but give
+  no points, leave the table and the throw order alone, and are numbered on their own.
 
 ### Statistics
 
@@ -45,14 +47,16 @@ Ready to try it? Jump to the [installation instructions](#installation).
 - Checkout rate for eight ranges of the rest, from 1 to 20 up to 101 to 180, and the score up to which a
   player checks out reliably (at least 50 percent from three attempts, in every range below as well).
 - Hits per field on a heat map of the board, with the most frequent fields listed.
-- The player page can be filtered by this tournament or all tournaments, and by single out or double out.
+- The player page filters three ways: time (this tournament or all time), games (all, only tournament or only
+  friendly games), and single out or double out. The table never includes friendly games; the player list
+  does.
 
 ### Data
 
 - Every dart is saved on its own row, with its field and the time it was thrown, so each game can be replayed
   dart by dart.
 - Settings offers every dart of every game as a CSV download (tournament, game, day, player, visit, dart,
-  field, points, the visit's result and the time).
+  field, points, the visit's result, the time, and whether it was a friendly game).
 - The database schema is versioned. At start the app runs any migrations the database has not had yet, each in
   a transaction, so an update keeps all data.
 
@@ -62,7 +66,7 @@ Ready to try it? Jump to the [installation instructions](#installation).
 - The unlock cookie (HttpOnly, SameSite=Lax, Secure behind HTTPS) ends one hour after the last action.
   Changing the password signs out every other device.
 - Form posts from other sites are refused (CSRF check on the Origin header).
-- 30 tests cover the scoring rules, the throw order, the table, the statistics, the database migrations and
+- 33 tests cover the scoring rules, the throw order, the table, the statistics, the database migrations and
   whole request flows.
 
 ## Tech stack

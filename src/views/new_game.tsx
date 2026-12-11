@@ -9,6 +9,8 @@ export interface NewGameChoices {
   /** The score used when `start` is `other`. */
   readonly custom: number;
   readonly doubleOut: boolean;
+  /** A friendly game (Freundschaftsspiel) counts for no tournament. */
+  readonly friendly: boolean;
   /** Throw order of the selected players. */
   readonly order: readonly number[];
   readonly rule: OrderRule;
@@ -21,6 +23,7 @@ export function choicesToQuery(choices: NewGameChoices): URLSearchParams {
   query.set("start", choices.start);
   query.set("custom", String(choices.custom));
   query.set("out", choices.doubleOut ? "double" : "single");
+  if (choices.friendly) query.set("friendly", "1");
   query.set("order", choices.order.join(","));
   query.set("rule", choices.rule);
   return query;
@@ -34,8 +37,8 @@ export function choicesToQuery(choices: NewGameChoices): URLSearchParams {
  * same fields.
  */
 export function NewGamePage(props: {
-  tournamentName: string;
-  gameNumber: number;
+  /** What the game is, such as `Winter · Spiel 4` or `Freundschaftsspiel 2`. */
+  title: string;
   players: readonly Player[];
   choices: NewGameChoices;
   error?: string;
@@ -52,14 +55,15 @@ export function NewGamePage(props: {
   return (
     <Page title="Neues Spiel">
       <div class="stack">
-        <span class="eyebrow">{props.tournamentName} · Spiel {props.gameNumber}</span>
-        <h1>Neues Spiel</h1>
+        <span class="eyebrow">{props.title}</span>
+        <h1>{choices.friendly ? "Neues Freundschaftsspiel" : "Neues Spiel"}</h1>
       </div>
       {props.error && <p class="notice bad" role="alert">{props.error}</p>}
       <form method="get" action="/games/new" class="split">
         <input type="hidden" name="form" value="1" />
         <input type="hidden" name="order" value={choices.order.join(",")} />
         <input type="hidden" name="rule" value={choices.rule} />
+        {choices.friendly && <input type="hidden" name="friendly" value="1" />}
         <section class="card side">
           <fieldset>
             <legend>Wer spielt mit?</legend>
@@ -192,7 +196,9 @@ export function NewGamePage(props: {
             ))}
           </ol>
           <p class="muted small">
-            Wer hinten liegt, wirft zuerst. Die Pfeile ändern die Reihenfolge nur für dieses Spiel.
+            {choices.friendly
+              ? "Ein Freundschaftsspiel zählt nicht fürs Turnier. Die Pfeile ändern die Reihenfolge."
+              : "Wer hinten liegt, wirft zuerst. Die Pfeile ändern die Reihenfolge nur für dieses Spiel."}
           </p>
           <button
             class="button primary wide"

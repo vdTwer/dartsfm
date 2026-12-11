@@ -247,7 +247,7 @@ Deno.test("the game screen records and takes back single darts", async () => {
   const lines = csv.html.trim().split("\r\n");
   assertEquals(
     lines[0],
-    "tournament,game,day,player,visit,dart,field,segment,multiplier,points,visit_result,visit_points,thrown_at",
+    "tournament,game,day,player,visit,dart,field,segment,multiplier,points,visit_result,visit_points,thrown_at,friendly",
   );
   assertEquals(lines.length, 7);
   assertStringIncludes(lines[1], "Winter,1,2026-12-05,Anna,1,1,T20,20,3,60,scored,60,2026-12-05T18:00:");
@@ -276,3 +276,112 @@ Deno.test("a tournament cannot end while a game runs", async () => {
   assertEquals((await request("/tournament/end", { form: {} })).location, "/");
   assertEquals(store.activeTournament(), null);
 });
+
+Deno.test("a friendly game plays like any other but counts for no tournament", async () => {
+  const { store, request, login, advance } = await setup();
+  await login();
+  await request("/players", { form: { name: "Anna" } });
+  await request("/players", { form: { name: "Ben" } });
+  const [anna, ben] = store.listPlayers();
+  const ids = [String(anna.id), String(ben.id)];
+  const start = (friendly: boolean, order: string[]) =>
+    request("/games", {
+      form: {
+        form: "1",
+        p: ids,
+        start: "301",
+        out: "single",
+        order: order.join(","),
+        rule: "manual",
+        ...(friendly ? { friendly: "1" } : {}),
+      },
+    });
+  const visit = async (gameId: number, ...darts: [segment: number, multiplier: 1 | 2 | 3][]) => {
+    for (const [segment, multiplier] of darts) {
+      await request(`/games/${gameId}/darts`, { json: { segment, multiplier } });
+    }
+  };
+  /** Anna throws first and wins 301 in two visits; Ben scores 3 per visit. */
+  const annaWins = async (gameId: number) => {
+    await visit(gameId, [20, 3], [20, 3], [20, 3]);
+    await visit(gameId, [1, 1], [1, 1], [1, 1]);
+    await visit(gameId, [20, 3], [20, 3], [1, 1]);
+  };
+
+  // Without a tournament, a friendly game can still be played.
+  assertStringIncludes((await request("/")).html, "/games/new?friendly=1");
+  assertStringIncludes((await request("/games/new?friendly=1")).html, "Freundschaftsspiel 1");
+  assertEquals((await start(true, ids)).location, "/games/1");
+  assertEquals((await request("/games/new?friendly=1")).location, "/games/1", "one open game at a time");
+  assertStringIncludes((await request("/games/1")).html, "Freundschaftsspiel 1 · 301");
+  await annaWins(1);
+  const detail = await request("/games/1");
+  assertStringIncludes(detail.html, "Anna gewinnt.");
+  assertStringIncludes(detail.html, "1. Platz</span>", "no tournament points");
+  assertStringIncludes(detail.html, "/games/new?friendly=1");
+
+  // A tournament starts. The friendly game counts for none of it.
+  advance(MINUTE);
+  await request("/tournaments", { form: { name: "Winter" } });
+  const tournament = store.activeTournament()!;
+  assertEquals(store.listGames(tournament.id), []);
+  assertStringIncludes((await request("/games/new")).html, "Zufällig", "no history, so the order is random");
+  assertEquals((await start(false, [ids[1], ids[0]])).location, "/games/2");
+  const game = store.getGame(2)!;
+  assertEquals(
+    [game.tournamentId, game.number],
+    [tournament.id, 1],
+    "tournament numbering ignores friendlies",
+  );
+  await visit(2, [20, 3], [20, 3], [20, 3]);
+  await visit(2, [1, 1], [1, 1], [1, 1]);
+  await visit(2, [20, 3], [20, 3], [1, 1]); // Ben wins the tournament game.
+
+  // A second friendly game the same day: Anna wins again. The next
+  // tournament game still reverses the last tournament game, not the friendly one.
+  assertEquals((await start(true, ids)).location, "/games/3");
+  assertEquals(store.getGame(3)!.number, 2);
+  await annaWins(3);
+  assertStringIncludes((await request("/games/new")).html, "Letztes Spiel rückwärts");
+  const next = await request("/games/new");
+  assert(
+    next.html.indexOf(">Anna<") < next.html.indexOf(">Ben<"),
+    "Anna lost the tournament game, so she starts",
+  );
+
+  // The table holds only the tournament game.
+  const overview = await request("/");
+  assertStringIncludes(overview.html, "Freundschaftsspiel 2");
+  const standing = loadStandings(overview.html);
+  assertEquals(standing, [["Ben", "5"], ["Anna", "3"]]);
+
+  // The player page filters time and game kind apart. Friendly game 1 was
+  // before the tournament, game 2 during it.
+  const played = async (time: string, games: string) =>
+    (await request(`/players/${anna.id}?time=${time}&games=${games}&out=all`)).html
+      .match(/von (\d+) Spielen/)![1];
+  assertEquals(await played("tournament", "tournament"), "1", "the default");
+  assertEquals(await played("tournament", "friendly"), "1");
+  assertEquals(await played("tournament", "all"), "2");
+  assertEquals(await played("all", "tournament"), "1");
+  assertEquals(await played("all", "friendly"), "2");
+  assertEquals(await played("all", "all"), "3");
+  assertEquals(await played("", ""), "1", "without a filter: this tournament's games");
+
+  // History lists friendly games apart; the newest of them can be reopened.
+  const history = await request("/games?tournament=friendly");
+  assertStringIncludes(history.html, "Freundschaftsspiel 1");
+  assertStringIncludes((await request("/games/3")).html, "Letzten Wurf rückgängig");
+  assertEquals((await request("/games/1")).html.includes("Letzten Wurf rückgängig"), false);
+
+  // The export flags every friendly dart.
+  const csv = (await request("/export/darts.csv")).html.trim().split("\r\n").slice(1);
+  assertEquals(csv.filter((line) => line.endsWith(",1")).length, 18, "nine darts in each friendly game");
+  assert(csv.filter((line) => line.endsWith(",1")).every((line) => line.startsWith(",")));
+});
+
+/** The table on the overview as [name, points] rows. */
+function loadStandings(html: string): string[][] {
+  return [...html.matchAll(/<a href="\/players\/\d+">([^<]+)<\/a><\/td><td class="right num">(\d+)</g)]
+    .map((m) => [m[1], m[2]]);
+}

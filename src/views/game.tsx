@@ -1,6 +1,6 @@
 import type { GameRules } from "../domain/game.ts";
 import type { GameSnapshot } from "../domain/snapshot.ts";
-import { formatRules } from "./format.ts";
+import { formatGameName, formatRules } from "./format.ts";
 import { Document } from "./layout.tsx";
 
 const FIELDS = Array.from({ length: 20 }, (_, i) => String(i + 1));
@@ -14,12 +14,17 @@ const FIELDS = Array.from({ length: 20 }, (_, i) => String(i + 1));
  * answers with, so the page never reloads during a game.
  */
 export function GamePage(props: {
-  game: { readonly id: number; readonly number: number; readonly rules: GameRules };
+  game: {
+    readonly id: number;
+    readonly tournamentId: number | null;
+    readonly number: number;
+    readonly rules: GameRules;
+  };
   snapshot: GameSnapshot;
 }) {
   const { game, snapshot } = props;
   return (
-    <Document title={`Spiel ${game.number}`} dark>
+    <Document title={formatGameName(game)} dark>
       <div
         class="game-screen"
         data-game-id={String(game.id)}
@@ -27,7 +32,7 @@ export function GamePage(props: {
       >
         <header class="game-top">
           <a class="back" href="/">← Übersicht</a>
-          <span class="muted">Spiel {game.number} · {formatRules(game.rules)}</span>
+          <span class="muted">{formatGameName(game)} · {formatRules(game.rules)}</span>
           <div class="row">
             <button class="button" type="button" data-key="sound" aria-pressed="true">Ton ist an</button>
             <button class="button" type="button" data-key="undo">Rückgängig</button>

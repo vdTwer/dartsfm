@@ -14,6 +14,8 @@ export interface StatsGame {
   readonly day: string;
   readonly rules: GameRules;
   readonly state: GameState;
+  /** A friendly game (Freundschaftsspiel) awards no points. */
+  readonly friendly: boolean;
 }
 
 /** How often a player finished from one range of points left. */
@@ -85,7 +87,7 @@ export function computePlayerStats(playerId: number, games: readonly StatsGame[]
     const player = game.state.players.find((p) => p.playerId === playerId);
     if (!game.state.isFinished || !player || player.place === null) continue;
     gamesPlayed += 1;
-    gamePoints += pointsForPlace(player.place);
+    if (!game.friendly) gamePoints += pointsForPlace(player.place);
     if (player.place <= placeCounts.length) placeCounts[player.place - 1] += 1;
     darts += player.dartsThrown;
     scored += player.pointsScored;

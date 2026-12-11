@@ -38,8 +38,12 @@ export interface Tournament {
 /** A game as stored. Its state comes from replaying `visits`. */
 export interface StoredGame {
   readonly id: number;
-  readonly tournamentId: number;
-  /** 1 for the tournament's first game. */
+  /**
+   * `null` for a friendly game (Freundschaftsspiel): it counts for no
+   * tournament, neither its points nor its throw order nor its statistics.
+   */
+  readonly tournamentId: number | null;
+  /** 1 for the tournament's first game; friendly games are numbered among themselves. */
   readonly number: number;
   /** `YYYY-MM-DD` in the app's time zone. */
   readonly day: string;
@@ -212,9 +216,9 @@ export class Store {
 
   // Games
 
-  /** Starts a game with the next number in its tournament. */
+  /** Starts a game with the next number in its tournament, or among friendly games. */
   createGame(game: {
-    tournamentId: number;
+    tournamentId: number | null;
     day: string;
     rules: GameRules;
     order: readonly number[];
@@ -222,7 +226,10 @@ export class Store {
     createdAt: string;
   }): number {
     return this.#transaction(() => {
-      const last = this.#get("select max(number) as n from games where tournament_id = ?", game.tournamentId);
+      const last = this.#get(
+        "select max(number) as n from games where tournament_id is ?",
+        game.tournamentId,
+      );
       const id = Number(
         this.#run(
           `insert into games (tournament_id, number, day, start_score, double_out, order_rule, created_at)
@@ -257,7 +264,12 @@ export class Store {
     return this.#loadGames("where g.tournament_id = ?", tournamentId);
   }
 
-  /** Every game of every tournament, oldest first. */
+  /** Friendly games, oldest first. */
+  listFriendlyGames(): StoredGame[] {
+    return this.#loadGames("where g.tournament_id is null");
+  }
+
+  /** Every game, friendly ones included, oldest first. */
   listAllGames(): StoredGame[] {
     return this.#loadGames("");
   }
@@ -401,7 +413,7 @@ export class Store {
     );
     return games.map((g) => ({
       id: Number(g.id),
-      tournamentId: Number(g.tournament_id),
+      tournamentId: g.tournament_id === null ? null : Number(g.tournament_id),
       number: Number(g.number),
       day: String(g.day),
       rules: { startScore: Number(g.start_score), doubleOut: g.double_out === 1 },
@@ -419,7 +431,7 @@ export class Store {
     return this.#db.prepare(sql).run(...params);
   }
 
-  #get(sql: string, ...params: (string | number)[]): Row | undefined {
+  #get(sql: string, ...params: (string | number | null)[]): Row | undefined {
     return this.#db.prepare(sql).get(...params) as Row | undefined;
   }
 

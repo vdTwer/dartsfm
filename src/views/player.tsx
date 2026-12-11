@@ -8,7 +8,13 @@ import { Page } from "./layout.tsx";
 
 /** Which games the statistics cover. */
 export interface StatsFilter {
-  readonly scope: "tournament" | "all";
+  /**
+   * `tournament`: while the running (or else the latest) tournament lasts:
+   * its games, and friendly games started meanwhile. `all`: any time.
+   */
+  readonly time: "tournament" | "all";
+  /** Tournament games, friendly games (Freundschaftsspiele), or both. */
+  readonly games: "all" | "tournament" | "friendly";
   readonly out: "all" | "single" | "double";
 }
 
@@ -23,12 +29,14 @@ export function PlayerPage(props: {
   const { player, stats, filter } = props;
   const link = (change: Partial<StatsFilter>) => {
     const next = { ...filter, ...change };
-    return `/players/${player.id}?scope=${next.scope}&out=${next.out}`;
+    return `/players/${player.id}?time=${next.time}&games=${next.games}&out=${next.out}`;
   };
-  const scopes: [StatsFilter["scope"], string][] = [["tournament", "Dieses Turnier"], [
-    "all",
-    "Alle Turniere",
-  ]];
+  const times: [StatsFilter["time"], string][] = [["tournament", "Dieses Turnier"], ["all", "Gesamt"]];
+  const kinds: [StatsFilter["games"], string][] = [
+    ["all", "Alle Spiele"],
+    ["tournament", "Nur Turnier"],
+    ["friendly", "Nur Freundschaftsspiele"],
+  ];
   const outs: [StatsFilter["out"], string][] = [["all", "Alle"], ["single", "Single Out"], [
     "double",
     "Double Out",
@@ -50,13 +58,20 @@ export function PlayerPage(props: {
         </div>
         <div class="row">
           <nav class="segmented" aria-label="Zeitraum">
-            {scopes.map(([value, label]) => (
-              <a href={link({ scope: value })} aria-current={filter.scope === value ? "true" : undefined}>
+            {times.map(([value, label]) => (
+              <a href={link({ time: value })} aria-current={filter.time === value ? "true" : undefined}>
                 {label}
               </a>
             ))}
           </nav>
-          <nav class="segmented" aria-label="Spielart">
+          <nav class="segmented" aria-label="Turnier oder Freundschaftsspiel">
+            {kinds.map(([value, label]) => (
+              <a href={link({ games: value })} aria-current={filter.games === value ? "true" : undefined}>
+                {label}
+              </a>
+            ))}
+          </nav>
+          <nav class="segmented" aria-label="Auschecken">
             {outs.map(([value, label]) => (
               <a href={link({ out: value })} aria-current={filter.out === value ? "true" : undefined}>
                 {label}

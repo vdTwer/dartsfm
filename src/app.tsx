@@ -132,9 +132,13 @@ export function createApp(options: AppOptions): Hono<{ Variables: { session: str
   app.get("/", (c) => {
     const tournament = store.activeTournament();
     const view = tournament ? loadTournament(store, tournament, store.listPlayers()) : null;
+    const friendlyToday = store.listFriendlyGames().map(replay)
+      .filter((g) => g.stored.day === today() && g.state.isFinished);
     return c.html(
       <OverviewPage
         view={view}
+        openGame={openGame()}
+        friendlyToday={friendlyToday}
         names={names()}
         today={today()}
         timeZone={timeZone}
@@ -222,39 +226,32 @@ export function createApp(options: AppOptions): Hono<{ Variables: { session: str
   // Games
 
   app.get("/games/new", (c) => {
-    const tournament = store.activeTournament();
-    if (!tournament) return c.redirect("/tournaments/new", 303);
-    const view = loadTournament(store, tournament, store.listPlayers());
-    if (view.openGame) return c.redirect(`/games/${view.openGame.stored.id}`, 303);
+    const kind = newGameKind(c.req.query("friendly") === "1");
+    if (!kind) return c.redirect("/tournaments/new", 303);
+    const open = openGame();
+    if (open) return c.redirect(`/games/${open.stored.id}`, 303);
     const players = store.listPlayers().filter((p) => p.active);
     const form = readNewGameForm({
       get: (name) => c.req.query(name) ?? "",
       getAll: (name) => c.req.queries(name) ?? [],
       players,
-      propose: (selected) => proposeFor(view, selected, today()),
+      propose: kind.propose,
     });
-    return c.html(
-      <NewGamePage
-        tournamentName={tournament.name}
-        gameNumber={view.games.length + 1}
-        players={players}
-        choices={form.choices}
-      />,
-    );
+    return c.html(<NewGamePage title={kind.title} players={players} choices={form.choices} />);
   });
 
   app.post("/games", async (c) => {
-    const tournament = store.activeTournament();
-    if (!tournament) return c.redirect("/tournaments/new", 303);
-    const view = loadTournament(store, tournament, store.listPlayers());
-    if (view.openGame) return c.redirect(`/games/${view.openGame.stored.id}`, 303);
     const body = await c.req.parseBody({ all: true });
+    const kind = newGameKind(text(body.friendly) === "1");
+    if (!kind) return c.redirect("/tournaments/new", 303);
+    const open = openGame();
+    if (open) return c.redirect(`/games/${open.stored.id}`, 303);
     const players = store.listPlayers().filter((p) => p.active);
     const { choices, orderWasKept } = readNewGameForm({
       get: (name) => text(body[name]),
       getAll: (name) => list(body[name]),
       players,
-      propose: (selected) => proposeFor(view, selected, today()),
+      propose: kind.propose,
     });
     const startScore = choices.start === "other" ? choices.custom : Number(choices.start);
 
@@ -266,19 +263,13 @@ export function createApp(options: AppOptions): Hono<{ Variables: { session: str
     }
     if (error) {
       return c.html(
-        <NewGamePage
-          tournamentName={tournament.name}
-          gameNumber={view.games.length + 1}
-          players={players}
-          choices={choices}
-          error={error}
-        />,
+        <NewGamePage title={kind.title} players={players} choices={choices} error={error} />,
         400,
       );
     }
 
     const id = store.createGame({
-      tournamentId: tournament.id,
+      tournamentId: kind.tournamentId,
       day: today(),
       rules: { startScore, doubleOut: choices.doubleOut },
       order: choices.order,
@@ -290,14 +281,21 @@ export function createApp(options: AppOptions): Hono<{ Variables: { session: str
 
   app.get("/games", (c) => {
     const tournaments = store.listTournaments();
-    const requested = Number(c.req.query("tournament"));
-    const selected = tournaments.find((t) => t.id === requested) ?? store.activeTournament() ??
-      tournaments.at(0) ??
-      null;
-    const games = selected ? store.listGames(selected.id).map(replay) : [];
+    const friendly = store.listFriendlyGames();
+    const requested = c.req.query("tournament");
+    const selected = requested === "friendly" && friendly.length > 0
+      ? "friendly"
+      : tournaments.find((t) => t.id === Number(requested)) ?? store.activeTournament() ??
+        tournaments.at(0) ?? (friendly.length > 0 ? "friendly" : null);
+    const games = selected === "friendly"
+      ? friendly.map(replay)
+      : selected
+      ? store.listGames(selected.id).map(replay)
+      : [];
     return c.html(
       <HistoryPage
         tournaments={tournaments}
+        hasFriendly={friendly.length > 0}
         selected={selected}
         games={games}
         names={names()}
@@ -312,7 +310,7 @@ export function createApp(options: AppOptions): Hono<{ Variables: { session: str
     if (!game.state.isFinished) {
       return c.html(<GamePage game={game.stored} snapshot={gameSnapshot(game, names())} />);
     }
-    return c.html(<GameDetailPage game={game} names={names()} isLatest={isLatestOfRunning(game)} />);
+    return c.html(<GameDetailPage game={game} names={names()} mayReopen={mayReopen(game)} />);
   });
 
   // Requests that change a game read the body before the game: from reading
@@ -366,7 +364,8 @@ export function createApp(options: AppOptions): Hono<{ Variables: { session: str
     );
     const games = store.listAllGames().map(replay).map(({ stored, state }) => ({
       id: stored.id,
-      tournament: tournaments.get(stored.tournamentId) ?? "?",
+      tournament: stored.tournamentId === null ? "" : tournaments.get(stored.tournamentId) ?? "?",
+      friendly: stored.tournamentId === null,
       number: stored.number,
       day: stored.day,
       state,
@@ -423,17 +422,35 @@ export function createApp(options: AppOptions): Hono<{ Variables: { session: str
   app.get("/players/:id", (c) => {
     const player = findPlayer(c.req.param("id"));
     if (!player) return c.notFound();
+    const query = (name: string) => c.req.query(name) ?? "";
     const filter: StatsFilter = {
-      scope: c.req.query("scope") === "all" ? "all" : "tournament",
-      out: c.req.query("out") === "single" ? "single" : c.req.query("out") === "double" ? "double" : "all",
+      time: query("time") === "all" ? "all" : "tournament",
+      games: query("games") === "all" ? "all" : query("games") === "friendly" ? "friendly" : "tournament",
+      out: query("out") === "single" ? "single" : query("out") === "double" ? "double" : "all",
     };
     const running = store.activeTournament();
     const shown = running ?? store.listTournaments().at(0) ?? null;
-    const stored = filter.scope === "all" ? store.listAllGames() : shown ? store.listGames(shown.id) : [];
-    const games = stored
+    const games = store.listAllGames()
+      .filter((g) => {
+        const friendly = g.tournamentId === null;
+        if (filter.games === "tournament" && friendly || filter.games === "friendly" && !friendly) {
+          return false;
+        }
+        if (filter.time === "all") return true;
+        if (!shown) return false;
+        // During the tournament: its own games, and friendly games started while it ran.
+        return friendly
+          ? g.createdAt >= shown.startedAt && (shown.endedAt === null || g.createdAt <= shown.endedAt)
+          : g.tournamentId === shown.id;
+      })
       .filter((g) => filter.out === "all" || g.rules.doubleOut === (filter.out === "double"))
       .map(replay)
-      .map((g) => ({ day: g.stored.day, rules: g.stored.rules, state: g.state }));
+      .map((g) => ({
+        day: g.stored.day,
+        rules: g.stored.rules,
+        state: g.state,
+        friendly: g.stored.tournamentId === null,
+      }));
     const view = running ? loadTournament(store, running, store.listPlayers()) : null;
     const row = view?.standings.find((r) => r.playerId === player.id);
     return c.html(
@@ -498,16 +515,62 @@ export function createApp(options: AppOptions): Hono<{ Variables: { session: str
     return store.listPlayers().find((p) => p.id === Number(param)) ?? null;
   }
 
-  /** A running game can always be undone; a finished one only while it is the latest of the running tournament. */
-  function mayUndo(game: ReplayedGame): boolean {
-    return !game.state.isFinished || isLatestOfRunning(game);
+  /**
+   * The game being played, if any. At most one game is open at a time,
+   * friendly games included: a new game waits until the open one ends, and
+   * only a game started after the last finished one may be reopened.
+   */
+  function openGame(): ReplayedGame | null {
+    const running = store.activeTournament();
+    const candidates = [...(running ? store.listGames(running.id) : []), ...store.listFriendlyGames()];
+    return candidates.map(replay).find((g) => !g.state.isFinished) ?? null;
   }
 
-  /** Whether a game is the newest of the running tournament, so undoing in it cannot change a later game's order. */
-  function isLatestOfRunning(game: ReplayedGame): boolean {
+  /** A running game can always be undone; a finished one only while it may be reopened. */
+  function mayUndo(game: ReplayedGame): boolean {
+    return !game.state.isFinished || mayReopen(game);
+  }
+
+  /**
+   * Whether undo may reopen a finished game: while no other game is open,
+   * and it is the newest game of the running tournament (so no later game's
+   * order depends on it) or the newest friendly game.
+   */
+  function mayReopen(game: ReplayedGame): boolean {
+    const { id, tournamentId } = game.stored;
     const running = store.activeTournament();
-    return running?.id === game.stored.tournamentId &&
-      store.listGames(running.id).at(-1)?.id === game.stored.id;
+    const series = tournamentId === null
+      ? store.listFriendlyGames()
+      : running?.id === tournamentId
+      ? store.listGames(running.id)
+      : [];
+    return game.state.isFinished && series.at(-1)?.id === id && openGame() === null;
+  }
+
+  /**
+   * What a new game counts for: the running tournament, or nothing for a
+   * friendly game. `null` when a tournament game is asked for and none runs.
+   */
+  function newGameKind(friendly: boolean): {
+    tournamentId: number | null;
+    title: string;
+    propose: (selected: number[]) => { order: number[]; rule: OrderRule };
+  } | null {
+    if (friendly) {
+      return {
+        tournamentId: null,
+        title: `Freundschaftsspiel ${store.listFriendlyGames().length + 1}`,
+        propose: (selected) => ({ order: randomShuffle(selected), rule: "random" }),
+      };
+    }
+    const tournament = store.activeTournament();
+    if (!tournament) return null;
+    const view = loadTournament(store, tournament, store.listPlayers());
+    return {
+      tournamentId: tournament.id,
+      title: `${tournament.name} · Spiel ${view.games.length + 1}`,
+      propose: (selected) => proposeFor(view, selected, today()),
+    };
   }
 
   function renderPlayers(error?: string) {
@@ -580,6 +643,7 @@ function readNewGameForm(input: {
       start: start === "501" || start === "other" ? start : "301",
       custom: get("custom") === "" ? 1001 : Number(get("custom")),
       doubleOut: get("out") === "double",
+      friendly: get("friendly") === "1",
       order,
       rule,
     },
