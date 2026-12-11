@@ -1,13 +1,15 @@
 /// <reference lib="dom" />
 /**
  * The game screen's sounds: short WAV files from `static/sounds` (built by
- * `scripts/make-sounds.sh`) and a German announcer.
+ * `scripts/make-sounds.sh`) and the announcer's calls of 0 to 180 from
+ * `static/sounds/calls` (built by `scripts/make-announcer.py`).
  *
  * Each sound is decoded once and then played from memory, so a press sounds
  * at once. A key press stops the key sound still playing and starts it
- * again; bust and finish have a channel of their own, so a key press never
- * cuts them off. Every source plays once, then is disconnected, so nothing
- * piles up in the audio graph however long a game runs.
+ * again. Bust and finish share a channel of their own, and the calls have
+ * another, so a key press never cuts them off. Every source plays once, then
+ * is disconnected, so nothing piles up in the audio graph however long a
+ * game runs.
  *
  * @module
  */
@@ -18,26 +20,23 @@ const SOUNDS: readonly Sound[] = ["key", "bust", "finish"];
 
 let context: AudioContext | null = null;
 const buffers = new Map<Sound, AudioBuffer>();
+/** The calls heard so far, by points; each is loaded the first time it is needed. */
+const calls = new Map<number, Promise<AudioBuffer>>();
+type Channel = "key" | "effect" | "call";
 /** What plays on each channel now, so the next sound there can stop it. */
-const playing = new Map<"key" | "effect", AudioBufferSourceNode>();
-let speechUnlocked = false;
+const playing = new Map<Channel, AudioBufferSourceNode>();
+/** Goes up on {@linkcode silence}, so a call still loading then stays quiet. */
+let silenced = 0;
 
 /**
- * Lets sound and speech start. Browsers keep both silent until the page is
- * touched, and count only some events as a touch: call this from touchend,
- * mousedown or keydown, not from pointerdown, which iOS does not count.
+ * Lets sound start. Browsers keep it silent until the page is touched, and
+ * count only some events as a touch: call this from touchend, mousedown or
+ * keydown, not from pointerdown, which iOS does not count.
  */
 export function unlockSound(): void {
   const audio = audioContext();
-  // iOS suspends or interrupts the context, for example after a call.
+  // iOS suspends or interrupts the context, for example after a phone call.
   if (audio.state !== "running") void audio.resume();
-  // iOS speaks only after a first utterance started by a touch.
-  if (!speechUnlocked && "speechSynthesis" in globalThis) {
-    speechUnlocked = true;
-    const silent = new SpeechSynthesisUtterance(" ");
-    silent.volume = 0;
-    speechSynthesis.speak(silent);
-  }
 }
 
 /** Loads the sound files, so the first press already sounds. */
@@ -55,16 +54,39 @@ function audioContext(): AudioContext {
 }
 
 async function load(audio: AudioContext, name: Sound): Promise<void> {
-  const response = await fetch(`/static/sounds/${name}.wav`);
-  buffers.set(name, await audio.decodeAudioData(await response.arrayBuffer()));
+  buffers.set(name, await decode(audio, `/static/sounds/${name}.wav`));
+}
+
+async function decode(audio: AudioContext, url: string): Promise<AudioBuffer> {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`${url}: ${response.status}`);
+  return await audio.decodeAudioData(await response.arrayBuffer());
 }
 
 /** Plays a sound from the start, stopping what plays on its channel. */
 export function play(name: Sound): void {
-  const audio = audioContext();
   const buffer = buffers.get(name);
   if (!buffer) return; // Still loading: better silent than late.
-  const channel = name === "key" ? "key" : "effect";
+  start(buffer, name === "key" ? "key" : "effect");
+}
+
+/** The announcer calls out a visit's points, 0 to 180. */
+export async function callOut(points: number): Promise<void> {
+  if (!Number.isInteger(points) || points < 0 || points > 180) return;
+  const audio = audioContext();
+  const asked = silenced;
+  let call = calls.get(points);
+  if (!call) {
+    call = decode(audio, `/static/sounds/calls/${points}.mp3`);
+    call.catch(() => calls.delete(points)); // Try again next time.
+    calls.set(points, call);
+  }
+  const buffer = await call;
+  if (asked === silenced) start(buffer, "call");
+}
+
+function start(buffer: AudioBuffer, channel: Channel): void {
+  const audio = audioContext();
   playing.get(channel)?.stop();
 
   const source = audio.createBufferSource();
@@ -78,30 +100,8 @@ export function play(name: Sound): void {
   playing.set(channel, source);
 }
 
-/**
- * Says `text` in German, cutting off whatever is still being said. Numbers
- * in the text are read as German numbers ("140" becomes "hundertvierzig").
- */
-export function announce(text: string): void {
-  if (!("speechSynthesis" in globalThis)) return;
-  speechSynthesis.cancel();
-  const utterance = new SpeechSynthesisUtterance(text);
-  utterance.lang = "de-DE";
-  const voice = germanVoice();
-  if (voice) utterance.voice = voice;
-  utterance.rate = 1.05;
-  speechSynthesis.speak(utterance);
-}
-
-/** A German voice, from Germany if there is one. The list may still be empty while voices load. */
-function germanVoice(): SpeechSynthesisVoice | undefined {
-  const voices = speechSynthesis.getVoices();
-  return voices.find((v) => v.lang.replace("_", "-") === "de-DE") ??
-    voices.find((v) => v.lang.toLowerCase().startsWith("de"));
-}
-
-/** Stops all sound and speech: for the sound toggle. */
+/** Stops all sound: for the sound toggle. */
 export function silence(): void {
+  silenced++;
   for (const source of playing.values()) source.stop();
-  if ("speechSynthesis" in globalThis) speechSynthesis.cancel();
 }

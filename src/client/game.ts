@@ -13,7 +13,7 @@
 
 import { type Dart, dart, dartValue, formatDart, parseDart, scoreVisit } from "../domain/darts.ts";
 import type { GameSnapshot } from "../domain/snapshot.ts";
-import { announce, play, prepareSound, silence, unlockSound } from "./sound.ts";
+import { callOut, play, prepareSound, silence, unlockSound } from "./sound.ts";
 
 const screen = document.querySelector<HTMLElement>(".game-screen")!;
 const gameId = screen.dataset.gameId!;
@@ -90,10 +90,10 @@ function press(button: HTMLButtonElement): void {
   render();
 }
 
-/** Calls out a finished visit: its points in German, or the bust or finish sound. */
-function callOut(visit: NonNullable<GameSnapshot["lastVisit"]>): void {
+/** Calls out a finished visit's points, or plays the bust or finish sound. */
+function announce(visit: NonNullable<GameSnapshot["lastVisit"]>): void {
   if (!soundOn) return;
-  if (visit.kind === "scored") announce(String(visit.points));
+  if (visit.kind === "scored") void callOut(visit.points).catch(() => {}); // A lost call is no reason to stop.
   else play(visit.kind === "bust" ? "bust" : "finish");
 }
 
@@ -118,7 +118,7 @@ function send(path: string, thrown?: Dart): void {
       snapshot = body;
       if (thrown) pending.shift();
       // A dart that leaves no open visit ended one: call it out.
-      if (thrown && snapshot.openDarts.length === 0 && snapshot.lastVisit) callOut(snapshot.lastVisit);
+      if (thrown && snapshot.openDarts.length === 0 && snapshot.lastVisit) announce(snapshot.lastVisit);
       if (snapshot.finished) {
         setTimeout(() => location.assign(`/games/${gameId}`), soundOn ? RESULTS_DELAY : 0);
       }
