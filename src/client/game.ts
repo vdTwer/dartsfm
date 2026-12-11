@@ -20,8 +20,8 @@ const gameId = screen.dataset.gameId!;
 const doubleOut = screen.dataset.doubleOut === "1";
 const status = document.querySelector<HTMLElement>("#status")!;
 const soundButton = document.querySelector<HTMLButtonElement>("[data-key='sound']")!;
-/** How long the finish fanfare and the call play before the results page opens, in ms. */
-const RESULTS_DELAY = 3500;
+/** How long the finish fanfare plays before the results page opens, in ms. */
+const RESULTS_DELAY = 2000;
 const average = new Intl.NumberFormat("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 /** The game as the server last reported it. */
@@ -90,21 +90,11 @@ function press(button: HTMLButtonElement): void {
   render();
 }
 
-/**
- * The announcer: the visit's points in German, after the bust or finish
- * sound where there is one.
- */
+/** Calls out a finished visit: its points in German, or the bust or finish sound. */
 function callOut(visit: NonNullable<GameSnapshot["lastVisit"]>): void {
   if (!soundOn) return;
-  if (visit.kind === "scored") {
-    announce(String(visit.points));
-    return;
-  }
-  play(visit.kind === "bust" ? "bust" : "finish");
-  const name = snapshot.players.find((p) => p.id === visit.playerId)?.name ?? "";
-  const words = visit.kind === "bust" ? "Überworfen" : `${name} checkt ${visit.points} aus`;
-  // Speak once the sad trombone has wailed, or over the fanfare's ringing tail.
-  setTimeout(() => announce(words), visit.kind === "bust" ? 1500 : 600);
+  if (visit.kind === "scored") announce(String(visit.points));
+  else play(visit.kind === "bust" ? "bust" : "finish");
 }
 
 /** Queues a request. Its answer replaces the snapshot. */
