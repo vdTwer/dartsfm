@@ -201,7 +201,7 @@ function render(): void {
     key.disabled = snapshot.finished || (key.dataset.key === "25" && modifier === "T");
   }
   soundButton.setAttribute("aria-pressed", String(soundOn));
-  soundButton.textContent = soundOn ? "Ton an" : "Ton aus";
+  soundButton.textContent = soundOn ? "Ton ist an" : "Ton ist aus";
 
   status.className = `status ${snapshot.lastVisit?.kind ?? ""}`;
   status.textContent = describeLastVisit();

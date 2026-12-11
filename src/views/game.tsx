@@ -29,14 +29,14 @@ export function GamePage(props: {
           <a class="back" href="/">← Übersicht</a>
           <span class="muted">Spiel {game.number} · {formatRules(game.rules)}</span>
           <div class="row">
-            <button class="button" type="button" data-key="sound" aria-pressed="true">Ton an</button>
+            <button class="button" type="button" data-key="sound" aria-pressed="true">Ton ist an</button>
             <button class="button" type="button" data-key="undo">Rückgängig</button>
             <form
               method="post"
               action={`/games/${game.id}/abort`}
               onsubmit="return confirm('Spiel abbrechen? Alle Würfe dieses Spiels werden gelöscht.')"
             >
-              <button class="button" type="submit">Abbrechen</button>
+              <button class="button" type="submit">Spiel abbrechen</button>
             </form>
           </div>
         </header>

@@ -551,6 +551,8 @@ td:last-child {
 }
 .game-top form {
   display: flex;
+  /* Forms carry a bottom margin elsewhere; here it pushed the button up. */
+  margin: 0;
 }
 .game-top .button {
   min-height: 44px;
