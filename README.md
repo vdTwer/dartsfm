@@ -15,11 +15,15 @@ Ready to try it? Jump to the [installation instructions](#installation).
 
 ### Playing a game
 
-- All players side by side, with a keypad below: one button per field (1 to 20, 25, D, T, 0) and delete.
+- All players side by side, with a keypad below: one button per field (1 to 20, 25, 0), D and T in green in
+  front of the rows they apply to, and a red delete key.
+- Each card shows the player's last visit; a bust stands out in orange.
 - Every tap is stored as one dart and the scores update at once, without reloading the page. A visit ends by
   itself after the third dart, a checkout or a bust.
-- A deep thump on every press (can be switched off). Quick taps such as 15, 15, 15 all count, and a double tap
-  never zooms on an iPad.
+- A click on every press, a sad trombone on a bust and a fanfare on a checkout, and a German announcer that
+  calls out each visit (all switched off together with "Ton"). The sounds are WAV files built with ffmpeg by
+  `scripts/make-sounds.sh`; the announcer is the iPad's own German voice. Quick taps such as 15, 15, 15 all
+  count, and a double tap never zooms on an iPad.
 - Any start score from 2 to 9999 (301 and 501 one tap away), with single out or double out per game.
 - The game runs until one player is left, who takes last place. Places give 5, 3, 2 and 1 points; fifth place
   and below give none.
