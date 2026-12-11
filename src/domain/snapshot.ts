@@ -7,7 +7,7 @@
  * @module
  */
 
-import { formatDart, visitDarts } from "./darts.ts";
+import { formatDart, visitDarts, type VisitOutcome } from "./darts.ts";
 import type { GameState } from "./game.ts";
 import { threeDartAverage } from "./standings.ts";
 
@@ -26,6 +26,8 @@ export interface GameSnapshot {
     readonly dartsThrown: number;
     /** Three-dart average, `null` before the first dart. */
     readonly average: number | null;
+    /** The player's last finished visit (Aufnahme), `null` before the first. A bust scores 0. */
+    readonly lastVisit: { readonly kind: VisitOutcome["kind"]; readonly points: number } | null;
   }[];
   /** Labels (`T20`, `5` …) of the darts of the visit still being thrown. */
   readonly openDarts: readonly string[];
@@ -49,14 +51,18 @@ export function gameSnapshot(
   return {
     finished: state.isFinished,
     currentPlayerId: state.currentPlayerId,
-    players: state.players.map((p) => ({
-      id: p.playerId,
-      name: names.get(p.playerId) ?? "?",
-      remaining: p.remaining,
-      place: p.place,
-      dartsThrown: p.dartsThrown,
-      average: threeDartAverage(p.pointsScored, p.dartsThrown),
-    })),
+    players: state.players.map((p) => {
+      const own = state.visits.findLast((v) => v.playerId === p.playerId);
+      return {
+        id: p.playerId,
+        name: names.get(p.playerId) ?? "?",
+        remaining: p.remaining,
+        place: p.place,
+        dartsThrown: p.dartsThrown,
+        average: threeDartAverage(p.pointsScored, p.dartsThrown),
+        lastVisit: own ? { kind: own.outcome.kind, points: own.outcome.points } : null,
+      };
+    }),
     openDarts: state.openVisit ? visitDarts(state.openVisit.visit).map(formatDart) : [],
     lastVisit: last
       ? {

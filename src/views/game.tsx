@@ -29,14 +29,14 @@ export function GamePage(props: {
           <a class="back" href="/">← Übersicht</a>
           <span class="muted">Spiel {game.number} · {formatRules(game.rules)}</span>
           <div class="row">
-            <button class="button" type="button" data-key="sound" aria-pressed="true">Ton an</button>
+            <button class="button" type="button" data-key="sound" aria-pressed="true">Ton ist an</button>
             <button class="button" type="button" data-key="undo">Rückgängig</button>
             <form
               method="post"
               action={`/games/${game.id}/abort`}
               onsubmit="return confirm('Spiel abbrechen? Alle Würfe dieses Spiels werden gelöscht.')"
             >
-              <button class="button" type="submit">Abbrechen</button>
+              <button class="button" type="submit">Spiel abbrechen</button>
             </form>
           </div>
         </header>
@@ -57,22 +57,30 @@ export function GamePage(props: {
                 <span class="slot"></span>
                 <span class="slot"></span>
               </div>
-              <span class="muted small" data-role="meta"></span>
+              <div class="player-foot">
+                <span class="muted small" data-role="meta"></span>
+                <span class="last-visit" data-role="last" hidden></span>
+              </div>
             </article>
           ))}
         </section>
         <p id="status" class="status" role="status" aria-live="polite"></p>
         <div id="keypad" class="keypad" aria-label="Tastenfeld">
-          {FIELDS.map((key) => <button type="button" data-key={key}>{key}</button>)}
           <button type="button" class="modifier" data-key="D" aria-pressed="false" aria-label="Doppel">
             D
           </button>
+          {FIELDS.slice(0, 10).map((key) => <button type="button" data-key={key}>{key}</button>)}
           <button type="button" class="modifier" data-key="T" aria-pressed="false" aria-label="Triple">
             T
           </button>
-          <button type="button" data-key="25" aria-label="25, mit D Bull">25</button>
-          <button type="button" class="modifier" data-key="0" aria-label="Fehlwurf">0</button>
-          <button type="button" class="modifier" data-key="undo" aria-label="Letzten Dart löschen">⌫</button>
+          {FIELDS.slice(10).map((key) => <button type="button" data-key={key}>{key}</button>)}
+          <button type="button" class="wide" data-key="25" aria-label="25, mit D Bull">25</button>
+          <button type="button" class="wide" data-key="0" aria-label="Fehlwurf">
+            <MissIcon />
+          </button>
+          <button type="button" class="wide delete" data-key="undo" aria-label="Letzten Dart löschen">
+            ⌫
+          </button>
         </div>
       </div>
       <script
@@ -82,6 +90,52 @@ export function GamePage(props: {
       />
       <script type="module" src="/static/game.js"></script>
     </Document>
+  );
+}
+
+/**
+ * The 0 key: where did that dart go? A magnifying glass, and beside it a
+ * question mark with the dart sailing off. Lines take the key's text color.
+ */
+function MissIcon() {
+  return (
+    <svg class="miss-icon" viewBox="0 0 104 64" aria-hidden="true">
+      {/* The magnifying glass. */}
+      <path d="M33 40 L46 54" stroke="currentColor" stroke-width="7" stroke-linecap="round" />
+      <circle
+        cx="23"
+        cy="29"
+        r="15"
+        fill="currentColor"
+        fill-opacity="0.1"
+        stroke="currentColor"
+        stroke-width="5"
+      />
+      <path
+        d="M14 25 Q16 18 23 16"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2.5"
+        stroke-linecap="round"
+      />
+      {/* The question mark. */}
+      <path
+        d="M58 26 Q58 17 66 17 Q74 17 74 25 Q74 31 67 33.5 L66.5 40"
+        fill="none"
+        stroke="#e0493e"
+        stroke-width="5"
+        stroke-linecap="round"
+      />
+      <circle cx="66.5" cy="49" r="3.2" fill="#e0493e" />
+      {/* The dart, flying off with speed lines behind it. */}
+      <g transform="translate(84 28) rotate(-25) scale(0.5)">
+        <path d="M-5 -5 H-14 M-3 5 H-10" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" />
+        <path d="M0 -9 H4 L10 0 L4 9 H0 L6 0 Z" fill="#e0493e" />
+        <path d="M5 0 H13" stroke="currentColor" stroke-width="3" />
+        <rect x="12" y="-4" width="15" height="8" rx="3" fill="#a3a7ae" />
+        <path d="M26 0 H33" stroke="#a3a7ae" stroke-width="3" stroke-linecap="round" />
+      </g>
+    </svg>
   );
 }
 

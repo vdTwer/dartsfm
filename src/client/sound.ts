@@ -1,63 +1,107 @@
 /// <reference lib="dom" />
 /**
- * The thump a keypad button makes, synthesised with Web Audio so the app
- * ships no sound files.
+ * The game screen's sounds: short WAV files from `static/sounds` (built by
+ * `scripts/make-sounds.sh`) and a German announcer.
+ *
+ * Each sound is decoded once and then played from memory, so a press sounds
+ * at once. A key press stops the key sound still playing and starts it
+ * again; bust and finish have a channel of their own, so a key press never
+ * cuts them off. Every source plays once, then is disconnected, so nothing
+ * piles up in the audio graph however long a game runs.
  *
  * @module
  */
 
+export type Sound = "key" | "bust" | "finish";
+
+const SOUNDS: readonly Sound[] = ["key", "bust", "finish"];
+
 let context: AudioContext | null = null;
-let noise: AudioBuffer | null = null;
+const buffers = new Map<Sound, AudioBuffer>();
+/** What plays on each channel now, so the next sound there can stop it. */
+const playing = new Map<"key" | "effect", AudioBufferSourceNode>();
+let speechUnlocked = false;
 
 /**
- * Lets the audio start. Browsers keep it silent until the page is touched,
- * and iOS only counts some events, so call this on every press.
+ * Lets sound and speech start. Browsers keep both silent until the page is
+ * touched, and count only some events as a touch: call this from touchend,
+ * mousedown or keydown, not from pointerdown, which iOS does not count.
  */
-export function unlockSound(): AudioContext {
-  context ??= new AudioContext();
-  if (context.state !== "running") void context.resume();
+export function unlockSound(): void {
+  const audio = audioContext();
+  // iOS suspends or interrupts the context, for example after a call.
+  if (audio.state !== "running") void audio.resume();
+  // iOS speaks only after a first utterance started by a touch.
+  if (!speechUnlocked && "speechSynthesis" in globalThis) {
+    speechUnlocked = true;
+    const silent = new SpeechSynthesisUtterance(" ");
+    silent.volume = 0;
+    speechSynthesis.speak(silent);
+  }
+}
+
+/** Loads the sound files, so the first press already sounds. */
+export function prepareSound(): void {
+  audioContext();
+}
+
+/** The one audio context. Creating it starts loading the sound files. */
+function audioContext(): AudioContext {
+  if (!context) {
+    context = new AudioContext();
+    for (const name of SOUNDS) void load(context, name);
+  }
   return context;
 }
 
-/** A short, deep thump: a falling sine with a soft click on top. */
-export function thump(): void {
-  const audio = unlockSound();
-  const start = audio.currentTime;
-
-  // The body: a sine falling from 150 Hz to 45 Hz, with its octave for warmth.
-  for (const [type, from, to, level] of [["sine", 150, 45, 0.9], ["triangle", 300, 90, 0.18]] as const) {
-    const tone = audio.createOscillator();
-    tone.type = type;
-    tone.frequency.setValueAtTime(from, start);
-    tone.frequency.exponentialRampToValueAtTime(to, start + 0.14);
-    tone.connect(envelope(audio, start, level, 0.22)).connect(audio.destination);
-    tone.start(start);
-    tone.stop(start + 0.25);
-  }
-
-  // The click: 15 ms of low-passed noise, like a felt hammer hitting.
-  noise ??= whiteNoise(audio, 0.015);
-  const click = audio.createBufferSource();
-  click.buffer = noise;
-  const filter = audio.createBiquadFilter();
-  filter.type = "lowpass";
-  filter.frequency.value = 1800;
-  click.connect(filter).connect(envelope(audio, start, 0.35, 0.03)).connect(audio.destination);
-  click.start(start);
+async function load(audio: AudioContext, name: Sound): Promise<void> {
+  const response = await fetch(`/static/sounds/${name}.wav`);
+  buffers.set(name, await audio.decodeAudioData(await response.arrayBuffer()));
 }
 
-/** A gain that rises in 4 ms to `level`, then fades out over `length` seconds. */
-function envelope(audio: AudioContext, start: number, level: number, length: number): GainNode {
-  const gain = audio.createGain();
-  gain.gain.setValueAtTime(0.0001, start);
-  gain.gain.exponentialRampToValueAtTime(level, start + 0.004);
-  gain.gain.exponentialRampToValueAtTime(0.0001, start + length);
-  return gain;
+/** Plays a sound from the start, stopping what plays on its channel. */
+export function play(name: Sound): void {
+  const audio = audioContext();
+  const buffer = buffers.get(name);
+  if (!buffer) return; // Still loading: better silent than late.
+  const channel = name === "key" ? "key" : "effect";
+  playing.get(channel)?.stop();
+
+  const source = audio.createBufferSource();
+  source.buffer = buffer;
+  source.connect(audio.destination);
+  source.onended = () => {
+    source.disconnect();
+    if (playing.get(channel) === source) playing.delete(channel);
+  };
+  source.start();
+  playing.set(channel, source);
 }
 
-function whiteNoise(audio: AudioContext, seconds: number): AudioBuffer {
-  const buffer = audio.createBuffer(1, Math.ceil(audio.sampleRate * seconds), audio.sampleRate);
-  const samples = buffer.getChannelData(0);
-  for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
-  return buffer;
+/**
+ * Says `text` in German, cutting off whatever is still being said. Numbers
+ * in the text are read as German numbers ("140" becomes "hundertvierzig").
+ */
+export function announce(text: string): void {
+  if (!("speechSynthesis" in globalThis)) return;
+  speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.lang = "de-DE";
+  const voice = germanVoice();
+  if (voice) utterance.voice = voice;
+  utterance.rate = 1.05;
+  speechSynthesis.speak(utterance);
+}
+
+/** A German voice, from Germany if there is one. The list may still be empty while voices load. */
+function germanVoice(): SpeechSynthesisVoice | undefined {
+  const voices = speechSynthesis.getVoices();
+  return voices.find((v) => v.lang.replace("_", "-") === "de-DE") ??
+    voices.find((v) => v.lang.toLowerCase().startsWith("de"));
+}
+
+/** Stops all sound and speech: for the sound toggle. */
+export function silence(): void {
+  for (const source of playing.values()) source.stop();
+  if ("speechSynthesis" in globalThis) speechSynthesis.cancel();
 }

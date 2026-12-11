@@ -551,6 +551,8 @@ td:last-child {
 }
 .game-top form {
   display: flex;
+  /* Forms carry a bottom margin elsewhere; here it pushed the button up. */
+  margin: 0;
 }
 .game-top .button {
   min-height: 44px;
@@ -595,6 +597,36 @@ td:last-child {
   font-size: clamp(48px, 7vw, 88px);
   line-height: 1;
 }
+.player-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+/* The player's last visit: muted, unless it was a bust or a checkout. */
+.last-visit {
+  flex-shrink: 0;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--sunken);
+  color: var(--muted);
+  font-family: var(--numbers);
+  font-size: 18px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.last-visit.bust {
+  background: var(--warn-ink);
+  color: #3a1f05;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.last-visit.checkout {
+  background: var(--good-bg);
+  color: var(--good-ink);
+}
 .slots {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -636,12 +668,13 @@ td:last-child {
   color: var(--bad-ink);
   font-weight: 600;
 }
-/* Landscape: 1 to 10, 11 to 20, then D, T, 25, 0 and delete at double width. */
+/* Landscape: D before 1 to 10 and T before 11 to 20, since a double or
+   triple is pressed before its field; then 25, 0 and delete, wide. */
 .keypad {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: repeat(10, minmax(0, 1fr));
+  grid-template-columns: repeat(12, minmax(0, 1fr));
   grid-auto-rows: minmax(56px, 1fr);
   gap: 8px;
 }
@@ -656,16 +689,26 @@ td:last-child {
   cursor: pointer;
   transition: transform 60ms, filter 60ms;
 }
-.keypad .modifier,
-.keypad [data-key="25"] {
+.keypad .modifier {
   grid-column: span 2;
 }
-.keypad button.modifier {
-  background: var(--sunken);
+.keypad .wide {
+  grid-column: span 4;
 }
-.keypad button[aria-pressed="true"] {
-  background: var(--ink);
-  color: var(--ground);
+/* Doubles and triples are the green rings of a board. */
+.keypad button.modifier {
+  background: #1d4a35;
+  color: #c9efd9;
+  font-weight: 700;
+}
+.keypad button.modifier[aria-pressed="true"] {
+  background: #3fbf7f;
+  color: #0d2318;
+  box-shadow: inset 0 0 0 3px #c9efd9;
+}
+.keypad button.delete {
+  background: var(--accent);
+  color: #fff;
 }
 .keypad button.pressed {
   transform: scale(0.95);
@@ -674,13 +717,21 @@ td:last-child {
 .keypad button:disabled {
   opacity: 0.3;
 }
+.miss-icon {
+  display: block;
+  height: clamp(44px, 11vh, 96px);
+  width: auto;
+  margin: auto;
+}
 @media (orientation: portrait) {
+  /* 1 to 20 in rows of five, then D, T, 25, 0 and delete. */
   .keypad {
     grid-template-columns: repeat(5, minmax(0, 1fr));
   }
   .keypad .modifier,
-  .keypad [data-key="25"] {
+  .keypad .wide {
     grid-column: auto;
+    order: 1;
   }
 }
 .board {

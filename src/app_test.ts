@@ -219,10 +219,16 @@ Deno.test("the game screen records and takes back single darts", async () => {
     darts: ["T20", "0", "T15"],
   });
   assertEquals(bust.body.players.map((p: { remaining: number }) => p.remaining), [101, 101]);
+  assertEquals(
+    bust.body.players.map((p: { lastVisit: unknown }) => p.lastVisit),
+    [{ kind: "bust", points: 0 }, null],
+    "each card shows its player's last visit",
+  );
 
   // Undo goes back across players, one dart at a time.
   const back = await undo();
   assertEquals([back.currentPlayerId, back.openDarts], [anna.id, ["T20", "0"]]);
+  assertEquals(back.players[0].lastVisit, null, "an open visit is not the last visit yet");
   await throwDart(0, 1);
 
   await throwDart(20, 3);

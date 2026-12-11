@@ -13,13 +13,15 @@
 
 import { type Dart, dart, dartValue, formatDart, parseDart, scoreVisit } from "../domain/darts.ts";
 import type { GameSnapshot } from "../domain/snapshot.ts";
-import { thump, unlockSound } from "./sound.ts";
+import { announce, play, prepareSound, silence, unlockSound } from "./sound.ts";
 
 const screen = document.querySelector<HTMLElement>(".game-screen")!;
 const gameId = screen.dataset.gameId!;
 const doubleOut = screen.dataset.doubleOut === "1";
 const status = document.querySelector<HTMLElement>("#status")!;
 const soundButton = document.querySelector<HTMLButtonElement>("[data-key='sound']")!;
+/** How long the finish fanfare plays before the results page opens, in ms. */
+const RESULTS_DELAY = 2000;
 const average = new Intl.NumberFormat("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 /** The game as the server last reported it. */
@@ -47,19 +49,27 @@ document.addEventListener("click", (event) => {
   const button = (event.target as Element).closest<HTMLButtonElement>("button[data-key]");
   if (button && event.detail === 0) press(button);
 });
-// iOS lets audio start only from some events; touchend is one of them.
-document.addEventListener("touchend", () => soundOn && unlockSound(), { passive: true });
+// Browsers let sound start only after a touch, and count only some events
+// as one: touchend on iOS, mousedown and keydown everywhere.
+for (const type of ["touchend", "mousedown", "keydown"]) {
+  document.addEventListener(type, () => soundOn && unlockSound(), { passive: true });
+}
 
 function press(button: HTMLButtonElement): void {
   const key = button.dataset.key!;
   if (key === "sound") {
     soundOn = !soundOn;
     localStorage.setItem("darts-sound", soundOn ? "on" : "off");
+    if (soundOn) {
+      unlockSound();
+      play("key");
+    } else {
+      silence();
+    }
     render();
-    if (soundOn) thump();
     return;
   }
-  if (soundOn) thump();
+  if (soundOn) play("key");
   button.classList.add("pressed");
   setTimeout(() => button.classList.remove("pressed"), 120);
 
@@ -78,6 +88,13 @@ function press(button: HTMLButtonElement): void {
     }
   }
   render();
+}
+
+/** Calls out a finished visit: its points in German, or the bust or finish sound. */
+function callOut(visit: NonNullable<GameSnapshot["lastVisit"]>): void {
+  if (!soundOn) return;
+  if (visit.kind === "scored") announce(String(visit.points));
+  else play(visit.kind === "bust" ? "bust" : "finish");
 }
 
 /** Queues a request. Its answer replaces the snapshot. */
@@ -100,7 +117,11 @@ function send(path: string, thrown?: Dart): void {
       if (!response.ok) throw new Error(body.error ?? "Das hat nicht geklappt.");
       snapshot = body;
       if (thrown) pending.shift();
-      if (snapshot.finished) location.assign(`/games/${gameId}`);
+      // A dart that leaves no open visit ended one: call it out.
+      if (thrown && snapshot.openDarts.length === 0 && snapshot.lastVisit) callOut(snapshot.lastVisit);
+      if (snapshot.finished) {
+        setTimeout(() => location.assign(`/games/${gameId}`), soundOn ? RESULTS_DELAY : 0);
+      }
       render();
     } catch (error) {
       generation++;
@@ -159,6 +180,15 @@ function render(): void {
       slot.classList.toggle("filled", d !== undefined);
     });
     field("slots").classList.toggle("bust", isCurrent && outcome?.kind === "bust");
+    const last = field("last");
+    last.hidden = player.lastVisit === null;
+    if (player.lastVisit) {
+      last.className = `last-visit ${player.lastVisit.kind}`;
+      last.textContent = player.lastVisit.kind === "bust"
+        ? "Bust"
+        : `${player.lastVisit.kind === "checkout" ? "Check" : "Zuletzt"} ${player.lastVisit.points}`;
+      last.title = "Letzte Aufnahme";
+    }
     field("meta").textContent = `Ø ${player.average === null ? "–" : average.format(player.average)} · ` +
       `${player.dartsThrown} ${player.dartsThrown === 1 ? "Dart" : "Darts"}`;
   }
@@ -166,10 +196,12 @@ function render(): void {
   for (const key of document.querySelectorAll<HTMLButtonElement>("#keypad [data-key='D'], [data-key='T']")) {
     key.setAttribute("aria-pressed", String(key.dataset.key === modifier));
   }
-  // There is no triple bull.
-  document.querySelector<HTMLButtonElement>("#keypad [data-key='25']")!.disabled = modifier === "T";
+  // There is no triple bull, and no dart after the game.
+  for (const key of document.querySelectorAll<HTMLButtonElement>("#keypad button")) {
+    key.disabled = snapshot.finished || (key.dataset.key === "25" && modifier === "T");
+  }
   soundButton.setAttribute("aria-pressed", String(soundOn));
-  soundButton.textContent = soundOn ? "Ton an" : "Ton aus";
+  soundButton.textContent = soundOn ? "Ton ist an" : "Ton ist aus";
 
   status.className = `status ${snapshot.lastVisit?.kind ?? ""}`;
   status.textContent = describeLastVisit();
@@ -186,4 +218,5 @@ function describeLastVisit(): string {
   return `${name}: ${darts} = ${last.points}`;
 }
 
+prepareSound();
 render();
