@@ -1,12 +1,13 @@
 import type { Tournament } from "../store.ts";
 import type { ReplayedGame } from "../tournament.ts";
-import { formatCount, formatDay, formatRules, formatTime } from "./format.ts";
+import { formatCount, formatDay, formatGameName, formatRules, formatTime } from "./format.ts";
 import { Page } from "./layout.tsx";
 
-/** Every game of a tournament, newest day first. */
+/** Every game of a tournament, or every friendly game, newest day first. */
 export function HistoryPage(props: {
   tournaments: readonly Tournament[];
-  selected: Tournament | null;
+  hasFriendly: boolean;
+  selected: Tournament | "friendly" | null;
   games: readonly ReplayedGame[];
   names: ReadonlyMap<number, string>;
   timeZone: string;
@@ -20,13 +21,21 @@ export function HistoryPage(props: {
     <Page title="Verlauf" section="history" narrow>
       <div class="head">
         <h1>Verlauf</h1>
-        {props.tournaments.length > 0 && (
+        {props.selected !== null && (
           <form method="get" action="/games" class="field">
             <label for="tournament">Turnier</label>
             <select id="tournament" name="tournament" onchange="this.form.requestSubmit()">
               {props.tournaments.map((t) => (
-                <option value={String(t.id)} selected={t.id === props.selected?.id}>{t.name}</option>
+                <option
+                  value={String(t.id)}
+                  selected={props.selected !== "friendly" && t.id === props.selected?.id}
+                >
+                  {t.name}
+                </option>
               ))}
+              {props.hasFriendly && (
+                <option value="friendly" selected={props.selected === "friendly"}>Freundschaftsspiele</option>
+              )}
             </select>
             <noscript>
               <button class="button" type="submit">Anzeigen</button>
@@ -46,7 +55,7 @@ export function HistoryPage(props: {
               <li>
                 <a class="list-link" href={`/games/${game.stored.id}`}>
                   <span class="stack" style="gap: 0; min-width: 160px">
-                    <strong>Spiel {game.stored.number}</strong>
+                    <strong>{formatGameName(game.stored)}</strong>
                     <span class="muted small">
                       {formatRules(game.stored.rules)} · {formatTime(game.stored.createdAt, props.timeZone)}
                     </span>

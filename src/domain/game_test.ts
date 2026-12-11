@@ -158,7 +158,7 @@ Deno.test("computeStandings shares places between level players", () => {
 
 Deno.test("computePlayerStats counts visits, checkouts and fields", () => {
   const state = replayGame({ rules, order: [ANNA, BEN, CLARA], visits: finishedVisits });
-  const stats = computePlayerStats(ANNA, [{ day: "2026-12-05", rules, state }]);
+  const stats = computePlayerStats(ANNA, [{ day: "2026-12-05", rules, state, friendly: false }]);
   assertEquals(stats.games, 1);
   assertEquals(stats.wins, 1);
   assertEquals(stats.gamePoints, 5);
@@ -176,9 +176,16 @@ Deno.test("computePlayerStats counts visits, checkouts and fields", () => {
   assertEquals([...stats.fieldHits], [["T20", 2], ["1", 1]]);
   assertEquals(stats.averageByDay, [{ day: "2026-12-05", average: 301 / 6 * 3 }]);
 
-  const ben = computePlayerStats(BEN, [{ day: "2026-12-05", rules, state }]);
+  const ben = computePlayerStats(BEN, [{ day: "2026-12-05", rules, state, friendly: false }]);
   assertEquals(ben.dartsThrown, 7);
   assertEquals(ben.highestCheckout, 21);
+});
+
+Deno.test("computePlayerStats counts a friendly game's darts and wins but no points", () => {
+  const state = replayGame({ rules, order: [ANNA, BEN, CLARA], visits: finishedVisits });
+  const stats = computePlayerStats(ANNA, [{ day: "2026-12-05", rules, state, friendly: true }]);
+  assertEquals([stats.games, stats.wins, stats.gamePoints], [1, 1, 0]);
+  assertEquals(stats.average, 301 / 6 * 3);
 });
 
 Deno.test("reliableCheckoutLimit stops at the first weak range", () => {

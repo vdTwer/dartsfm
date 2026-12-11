@@ -48,3 +48,8 @@ export function formatRules(rules: { startScore: number; doubleOut: boolean }): 
 export function formatCount(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`;
 }
+
+/** `Spiel 4` for a tournament game, `Freundschaftsspiel 2` for a friendly game. */
+export function formatGameName(game: { tournamentId: number | null; number: number }): string {
+  return `${game.tournamentId === null ? "Freundschaftsspiel" : "Spiel"} ${game.number}`;
+}

@@ -136,6 +136,30 @@ export const MIGRATIONS: readonly Migration[] = [
       drop table visits_json;
     `,
   },
+  {
+    // A friendly game (Freundschaftsspiel) belongs to no tournament: its
+    // tournament_id is null. SQLite cannot drop a not-null constraint, so the
+    // table is rebuilt as its guide to schema changes describes. The tables
+    // that reference games name it, so they point at the new table.
+    name: "friendly games",
+    sql: `
+      create table games_new (
+        id integer primary key,
+        -- null for a friendly game, which counts for no tournament.
+        tournament_id integer references tournaments(id),
+        number integer not null,
+        day text not null,
+        start_score integer not null,
+        double_out integer not null,
+        order_rule text not null,
+        created_at text not null
+      );
+      insert into games_new (id, tournament_id, number, day, start_score, double_out, order_rule, created_at)
+      select id, tournament_id, number, day, start_score, double_out, order_rule, created_at from games;
+      drop table games;
+      alter table games_new rename to games;
+    `,
+  },
 ];
 
 /**

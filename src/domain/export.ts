@@ -14,8 +14,11 @@ import type { GameState, ScoredVisit } from "./game.ts";
 /** A game as the export needs it. */
 export interface ExportGame {
   readonly id: number;
+  /** The tournament's name; empty for a friendly game. */
   readonly tournament: string;
-  /** The game's number in its tournament. */
+  /** A friendly game (Freundschaftsspiel) counts for no tournament. */
+  readonly friendly: boolean;
+  /** The game's number in its tournament, or among friendly games. */
   readonly number: number;
   /** `YYYY-MM-DD`. */
   readonly day: string;
@@ -36,6 +39,7 @@ export const CSV_HEADER = [
   "visit_result",
   "visit_points",
   "thrown_at",
+  "friendly",
 ] as const;
 
 /**
@@ -59,7 +63,8 @@ export function dartsCsv(
       const start = [game.tournament, game.number, game.day, names.get(visit.playerId) ?? "?", index + 1];
       const end = [result, visit.outcome.points];
       const darts = visitDarts(visit.visit);
-      if (darts.length === 0) rows.push([...start, "", "", "", "", "", ...end, ""]);
+      const friendly = game.friendly ? 1 : 0;
+      if (darts.length === 0) rows.push([...start, "", "", "", "", "", ...end, "", friendly]);
       for (const [position, d] of darts.map((d, i) => [i + 1, d] as const)) {
         rows.push([
           ...start,
@@ -70,6 +75,7 @@ export function dartsCsv(
           dartValue(d),
           ...end,
           thrownAt(game.id, index + 1, position) ?? "",
+          friendly,
         ]);
       }
     }

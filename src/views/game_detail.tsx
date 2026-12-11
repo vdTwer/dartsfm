@@ -2,38 +2,42 @@ import { pointsForPlace, type ScoredVisit } from "../domain/game.ts";
 import { ORDER_RULE_LABELS } from "../domain/order.ts";
 import { threeDartAverage } from "../domain/standings.ts";
 import type { ReplayedGame } from "../tournament.ts";
-import { formatAverage, formatCount, formatDay, formatRules } from "./format.ts";
+import { formatAverage, formatCount, formatDay, formatGameName, formatRules } from "./format.ts";
 import { Page } from "./layout.tsx";
 
 /** A finished game: places, points and every visit. */
 export function GameDetailPage(props: {
   game: ReplayedGame;
   names: ReadonlyMap<number, string>;
-  /** Whether this is the latest game of the running tournament. */
-  isLatest: boolean;
+  /** Whether undo may reopen the game: the latest of its kind, with no other game open. */
+  mayReopen: boolean;
 }) {
   const { stored, state } = props.game;
+  const friendly = stored.tournamentId === null;
+  const name = formatGameName(stored);
   const winner = props.names.get(state.placings[0]);
   const byPlace = [...state.players].sort((a, b) => (a.place ?? 0) - (b.place ?? 0));
   const rounds = visitRounds(state.visits, stored.order);
 
   return (
-    <Page title={`Spiel ${stored.number}`} section="history">
+    <Page title={name} section="history">
       <div class="head">
         <div class="stack">
-          <a class="small" href="/games">← Verlauf</a>
+          <a class="small" href={`/games?tournament=${stored.tournamentId ?? "friendly"}`}>← Verlauf</a>
           <span class="eyebrow">
-            Spiel {stored.number} · {formatDay(stored.day)} · {formatRules(stored.rules)}
+            {name} · {formatDay(stored.day)} · {formatRules(stored.rules)}
           </span>
           <h1>{winner} gewinnt.</h1>
           <span class="muted small">Reihenfolge: {ORDER_RULE_LABELS[stored.orderRule]}</span>
         </div>
-        {props.isLatest && (
+        {props.mayReopen && (
           <div class="row">
             <form method="post" action={`/games/${stored.id}/undo`}>
               <button class="button" type="submit">Letzten Wurf rückgängig</button>
             </form>
-            <a class="button primary" href="/games/new">Nächstes Spiel</a>
+            <a class="button primary" href={friendly ? "/games/new?friendly=1" : "/games/new"}>
+              Nächstes Spiel
+            </a>
           </div>
         )}
       </div>
@@ -45,7 +49,7 @@ export function GameDetailPage(props: {
           return (
             <div class="card" style="gap: 6px; padding: 18px">
               <span class={player.place === 1 ? "chip first" : "chip"} style="align-self: flex-start">
-                {player.place}. Platz · +{pointsForPlace(player.place ?? 0)}
+                {player.place}. Platz{!friendly && ` · +${pointsForPlace(player.place ?? 0)}`}
               </span>
               <strong style="font-size: 20px">{props.names.get(player.playerId)}</strong>
               <span class="muted small">

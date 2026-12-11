@@ -83,6 +83,39 @@ Deno.test("a first-release database keeps every visit and gets one row per dart"
     again.close();
   }));
 
+Deno.test("after the games table is rebuilt, its games keep their visits and delete with them", () =>
+  withTempDir((dir) => {
+    const path = `${dir}/darts.db`;
+    firstReleaseDatabase(path);
+    const store = new Store(path);
+    assertEquals(store.getGame(1)!.tournamentId, 1);
+    assertEquals(store.listFriendlyGames(), []);
+
+    const friendly = store.createGame({
+      tournamentId: null,
+      day: "2026-12-06",
+      rules: { startScore: 301, doubleOut: false },
+      order: [1, 2],
+      orderRule: "random",
+      createdAt: "2026-12-06T18:00:00.000Z",
+    });
+    store.addDart(friendly, { playerId: 1, dart: T20, thrownAt: "2026-12-06T18:01:00.000Z", newVisit: true });
+    assertEquals(store.listFriendlyGames().map((g) => [g.id, g.number, g.tournamentId]), [[
+      friendly,
+      1,
+      null,
+    ]]);
+    assertEquals(store.listGames(1).map((g) => g.id), [1], "a friendly game is in no tournament");
+
+    store.deleteGame(1);
+    assertEquals(
+      store.listAllDarts().map((d) => d.gameId),
+      [friendly],
+      "deleting a game still deletes its darts",
+    );
+    store.close();
+  }));
+
 Deno.test("a new database gets the latest schema", () => {
   const db = new DatabaseSync(":memory:");
   migrate(db);

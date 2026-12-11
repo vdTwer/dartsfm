@@ -8,7 +8,8 @@ import { Page } from "./layout.tsx";
 
 /** Which games the statistics cover. */
 export interface StatsFilter {
-  readonly scope: "tournament" | "all";
+  /** `all` adds friendly games to every tournament's games. */
+  readonly scope: "tournament" | "tournaments" | "all";
   readonly out: "all" | "single" | "double";
 }
 
@@ -25,10 +26,11 @@ export function PlayerPage(props: {
     const next = { ...filter, ...change };
     return `/players/${player.id}?scope=${next.scope}&out=${next.out}`;
   };
-  const scopes: [StatsFilter["scope"], string][] = [["tournament", "Dieses Turnier"], [
-    "all",
-    "Alle Turniere",
-  ]];
+  const scopes: [StatsFilter["scope"], string][] = [
+    ["tournament", "Dieses Turnier"],
+    ["tournaments", "Alle Turniere"],
+    ["all", "Mit Freundschaftsspielen"],
+  ];
   const outs: [StatsFilter["out"], string][] = [["all", "Alle"], ["single", "Single Out"], [
     "double",
     "Double Out",
