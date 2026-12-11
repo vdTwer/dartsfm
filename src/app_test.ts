@@ -278,7 +278,7 @@ Deno.test("a tournament cannot end while a game runs", async () => {
 });
 
 Deno.test("a friendly game plays like any other but counts for no tournament", async () => {
-  const { store, request, login } = await setup();
+  const { store, request, login, advance } = await setup();
   await login();
   await request("/players", { form: { name: "Anna" } });
   await request("/players", { form: { name: "Ben" } });
@@ -321,6 +321,7 @@ Deno.test("a friendly game plays like any other but counts for no tournament", a
   assertStringIncludes(detail.html, "/games/new?friendly=1");
 
   // A tournament starts. The friendly game counts for none of it.
+  advance(MINUTE);
   await request("/tournaments", { form: { name: "Winter" } });
   const tournament = store.activeTournament()!;
   assertEquals(store.listGames(tournament.id), []);
@@ -354,12 +355,18 @@ Deno.test("a friendly game plays like any other but counts for no tournament", a
   const standing = loadStandings(overview.html);
   assertEquals(standing, [["Ben", "5"], ["Anna", "3"]]);
 
-  // The player page: the tournament has one win for Ben, all games three for Anna.
-  const wins = async (scope: string) =>
-    (await request(`/players/${anna.id}?scope=${scope}&out=all`)).html.match(/von (\d+) Spielen/)![1];
-  assertEquals(await wins("tournament"), "1");
-  assertEquals(await wins("tournaments"), "1");
-  assertEquals(await wins("all"), "3");
+  // The player page filters time and game kind apart. Friendly game 1 was
+  // before the tournament, game 2 during it.
+  const played = async (time: string, games: string) =>
+    (await request(`/players/${anna.id}?time=${time}&games=${games}&out=all`)).html
+      .match(/von (\d+) Spielen/)![1];
+  assertEquals(await played("tournament", "tournament"), "1", "the default");
+  assertEquals(await played("tournament", "friendly"), "1");
+  assertEquals(await played("tournament", "all"), "2");
+  assertEquals(await played("all", "tournament"), "1");
+  assertEquals(await played("all", "friendly"), "2");
+  assertEquals(await played("all", "all"), "3");
+  assertEquals(await played("", ""), "1", "without a filter: this tournament's games");
 
   // History lists friendly games apart; the newest of them can be reopened.
   const history = await request("/games?tournament=friendly");

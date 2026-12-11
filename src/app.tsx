@@ -422,22 +422,27 @@ export function createApp(options: AppOptions): Hono<{ Variables: { session: str
   app.get("/players/:id", (c) => {
     const player = findPlayer(c.req.param("id"));
     if (!player) return c.notFound();
-    const scope = c.req.query("scope");
+    const query = (name: string) => c.req.query(name) ?? "";
     const filter: StatsFilter = {
-      scope: scope === "all" || scope === "tournaments" ? scope : "tournament",
-      out: c.req.query("out") === "single" ? "single" : c.req.query("out") === "double" ? "double" : "all",
+      time: query("time") === "all" ? "all" : "tournament",
+      games: query("games") === "all" ? "all" : query("games") === "friendly" ? "friendly" : "tournament",
+      out: query("out") === "single" ? "single" : query("out") === "double" ? "double" : "all",
     };
     const running = store.activeTournament();
     const shown = running ?? store.listTournaments().at(0) ?? null;
-    // A friendly game counts only where all games count, never for a tournament.
-    const stored = filter.scope === "all"
-      ? store.listAllGames()
-      : filter.scope === "tournaments"
-      ? store.listAllGames().filter((g) => g.tournamentId !== null)
-      : shown
-      ? store.listGames(shown.id)
-      : [];
-    const games = stored
+    const games = store.listAllGames()
+      .filter((g) => {
+        const friendly = g.tournamentId === null;
+        if (filter.games === "tournament" && friendly || filter.games === "friendly" && !friendly) {
+          return false;
+        }
+        if (filter.time === "all") return true;
+        if (!shown) return false;
+        // During the tournament: its own games, and friendly games started while it ran.
+        return friendly
+          ? g.createdAt >= shown.startedAt && (shown.endedAt === null || g.createdAt <= shown.endedAt)
+          : g.tournamentId === shown.id;
+      })
       .filter((g) => filter.out === "all" || g.rules.doubleOut === (filter.out === "double"))
       .map(replay)
       .map((g) => ({

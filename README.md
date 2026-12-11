@@ -47,8 +47,9 @@ Ready to try it? Jump to the [installation instructions](#installation).
 - Checkout rate for eight ranges of the rest, from 1 to 20 up to 101 to 180, and the score up to which a
   player checks out reliably (at least 50 percent from three attempts, in every range below as well).
 - Hits per field on a heat map of the board, with the most frequent fields listed.
-- The player page can be filtered by this tournament, all tournaments, or all games with friendly games, and
-  by single out or double out. Tournament figures never include friendly games; the player list does.
+- The player page filters three ways: time (this tournament or all time), games (all, only tournament or only
+  friendly games), and single out or double out. The table never includes friendly games; the player list
+  does.
 
 ### Data
 
