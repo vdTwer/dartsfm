@@ -17,7 +17,7 @@ Ready to try it? Jump to the [installation instructions](#installation).
 
 - All players side by side, with a keypad below: one button per field (1 to 20, 25, 0), D and T in green in
   front of the rows they apply to, and a red delete key.
-- Every field key can also be dragged, as on an iPad keyboard: up for the double, down for the triple.
+- Every field key can also be dragged, as on an iPad keyboard: down for the double, up for the triple.
 - The game screen goes fullscreen on the first tap, and a button switches it off and on. Safari on the iPad
   ends fullscreen on every swipe down, so there you share the page, choose "Zum Home-Bildschirm" and open the
   app from the Home Screen, where it runs without Safari's bars.

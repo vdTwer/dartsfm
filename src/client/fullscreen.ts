@@ -7,7 +7,7 @@
  * button) is respected until the next game.
  *
  * Not on iPad and iPhone: Safari ends fullscreen on every swipe down, which
- * a page cannot prevent and which is how a triple is entered. There the app
+ * a page cannot prevent and which is how a double is entered. There the app
  * runs from the Home Screen instead, without Safari's bars.
  *
  * @module
