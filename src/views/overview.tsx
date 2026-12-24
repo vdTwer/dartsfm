@@ -1,6 +1,7 @@
 import type { ReplayedGame, TournamentView } from "../tournament.ts";
 import { formatAverage, formatCount, formatGameName, formatRules, formatTime } from "./format.ts";
 import { Page } from "./layout.tsx";
+import { PlayerName } from "./player_name.tsx";
 
 /** The start page: the table, the running game and today's games. */
 export function OverviewPage(props: {
@@ -84,7 +85,9 @@ export function OverviewPage(props: {
                       <span class={row.place === 1 ? "badge first" : "badge"}>{row.place}</span>
                     </td>
                     <td>
-                      <a href={`/players/${row.playerId}`}>{names.get(row.playerId)}</a>
+                      <a href={`/players/${row.playerId}`}>
+                        <PlayerName id={row.playerId} name={names.get(row.playerId)} />
+                      </a>
                     </td>
                     <td class="right num">{row.points}</td>
                     <td class="right">{row.wins}</td>
@@ -116,7 +119,7 @@ function OpenGameCard(props: { game: ReplayedGame; names: ReadonlyMap<number, st
       <ul class="list">
         {state.players.map((p) => (
           <li class="row" style="justify-content: space-between; padding: 8px 0">
-            <span>{props.names.get(p.playerId)}</span>
+            <PlayerName id={p.playerId} name={props.names.get(p.playerId)} />
             <span class="num">{p.remaining}</span>
           </li>
         ))}
@@ -148,7 +151,9 @@ function TodayCard(
                   {formatRules(g.stored.rules)} · {formatTime(g.stored.createdAt, props.timeZone)}
                 </span>
               </span>
-              <span class="small">Sieg: {props.names.get(g.state.placings[0])}</span>
+              <span class="small">
+                Sieg: <PlayerName id={g.state.placings[0]} name={props.names.get(g.state.placings[0])} />
+              </span>
             </a>
           </li>
         ))}

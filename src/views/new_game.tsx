@@ -1,6 +1,7 @@
 import { ORDER_RULE_LABELS, type OrderRule } from "../domain/order.ts";
 import type { Player } from "../store.ts";
 import { Page } from "./layout.tsx";
+import { PlayerName } from "./player_name.tsx";
 
 /** The choices on the new-game page, as the form sends them. */
 export interface NewGameChoices {
@@ -77,7 +78,9 @@ export function NewGamePage(props: {
                     checked={choices.selected.has(player.id)}
                     onchange={autoSubmit}
                   />
-                  <span>{player.name}</span>
+                  <span>
+                    <PlayerName id={player.id} name={player.name} />
+                  </span>
                 </label>
               ))}
             </div>
@@ -169,7 +172,9 @@ export function NewGamePage(props: {
             {choices.order.map((id, index) => (
               <li>
                 <span class="num muted">{index + 1}</span>
-                <span class="name">{names.get(id)}</span>
+                <span class="name">
+                  <PlayerName id={id} name={names.get(id)} />
+                </span>
                 {index > 0
                   ? (
                     <a

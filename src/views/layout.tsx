@@ -10,6 +10,10 @@ const NAV: readonly [Section, string, string][] = [
   ["settings", "/settings", "Einstellungen"],
 ];
 
+/** The page backgrounds (`--ground` in style.css), for the bar above the page. */
+const LIGHT_GROUND = "#f5f3ee";
+const DARK_GROUND = "#121417";
+
 /** The HTML document around every page. */
 export function Document(props: { title: string; dark?: boolean; children: Child }) {
   return (
@@ -20,6 +24,10 @@ export function Document(props: { title: string; dark?: boolean; children: Child
         <title>{props.title} · Familien-Darts</title>
         <link rel="stylesheet" href="/static/style.css" />
         <link rel="icon" href="/static/icon.svg" type="image/svg+xml" />
+        {/* Opened from the Home Screen, the site runs without the browser's bars. */}
+        <link rel="manifest" href="/static/app.webmanifest" />
+        <link rel="apple-touch-icon" href="/static/icon-180.png" />
+        <meta name="theme-color" content={props.dark ? DARK_GROUND : LIGHT_GROUND} />
       </head>
       <body class={props.dark ? "dark" : undefined}>{props.children}</body>
     </html>

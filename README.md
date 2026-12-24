@@ -17,6 +17,11 @@ Ready to try it? Jump to the [installation instructions](#installation).
 
 - All players side by side, with a keypad below: one button per field (1 to 20, 25, 0), D and T in green in
   front of the rows they apply to, and a red delete key.
+- Every field key can also be dragged, as on an iPad keyboard: up for the double, down for the triple.
+- The game screen goes fullscreen on the first tap, and a button switches it off and on. Safari on the iPad
+  ends fullscreen on every swipe down, so there you share the page, choose "Zum Home-Bildschirm" and open the
+  app from the Home Screen, where it runs without Safari's bars.
+- The game screen never scrolls: scores and keys share the height of the screen, on a tablet, laptop or phone.
 - Each card shows the player's last visit; a bust stands out in orange.
 - Every tap is stored as one dart and the scores update at once, without reloading the page. A visit ends by
   itself after the third dart, a checkout or a bust.
@@ -36,6 +41,8 @@ Ready to try it? Jump to the [installation instructions](#installation).
   the tournament table reversed on the first game of a new day. Ties stay random, and the order can be changed
   by hand before the start.
 - Start points carry over a tournament that began on paper.
+- Every player gets a fixed color by itself, shown next to the name on every page. The first eight players all
+  differ, also for people with red-green color blindness.
 - Players can be added, renamed and set inactive at any time; old games and stats stay intact.
 - A history of every game with each visit, round by round, and an archive of ended tournaments.
 - Friendly games (Freundschaftsspiele), with or without a running tournament: they play like any game but give
@@ -66,7 +73,7 @@ Ready to try it? Jump to the [installation instructions](#installation).
 - The unlock cookie (HttpOnly, SameSite=Lax, Secure behind HTTPS) ends one hour after the last action.
   Changing the password signs out every other device.
 - Form posts from other sites are refused (CSRF check on the Origin header).
-- 33 tests cover the scoring rules, the throw order, the table, the statistics, the database migrations and
+- 36 tests cover the scoring rules, the throw order, the table, the statistics, the database migrations and
   whole request flows.
 
 ## Tech stack

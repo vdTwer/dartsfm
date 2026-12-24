@@ -319,7 +319,7 @@ legend {
   opacity: 0;
   pointer-events: none;
 }
-.choice span {
+.choice > span {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
@@ -339,6 +339,26 @@ legend {
 .choice input:focus-visible + span {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+/* A player's name after a dot in the player's color. */
+.player-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45em;
+}
+.player-dot {
+  flex-shrink: 0;
+  width: 0.7em;
+  height: 0.7em;
+  border-radius: 50%;
+}
+.chip .player-dot {
+  margin-left: 3px;
+}
+.chip.first .player-dot,
+.choice input:checked + span .player-dot {
+  box-shadow: 0 0 0 2px #fff;
 }
 
 .segmented {
@@ -520,6 +540,14 @@ td:last-child {
 
 /* The game screen fills the window: header, players, status, then the keypad
    takes all the height that is left. */
+body.dark {
+  /* The game never scrolls, not even the bounce at the page's end on iPads. */
+  position: fixed;
+  inset: 0;
+  min-height: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
 .game-screen {
   height: 100vh;
   height: 100dvh;
@@ -527,8 +555,8 @@ td:last-child {
   flex-direction: column;
   gap: 12px;
   padding: 0 16px 16px;
-  /* No double-tap zoom, no text selection or callouts on long presses. */
-  touch-action: manipulation;
+  /* No scrolling, no zoom, no text selection or callouts on long presses. */
+  touch-action: none;
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
@@ -575,6 +603,14 @@ td:last-child {
   flex-direction: column;
   gap: 8px;
 }
+/* A bar in the player's color, on the inside, so the red frame stays whole. */
+.player-card::before {
+  content: "";
+  flex-shrink: 0;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--player);
+}
 .player-card[aria-current] {
   border-color: #e0493e;
 }
@@ -594,7 +630,7 @@ td:last-child {
   white-space: nowrap;
 }
 .player-card .left {
-  font-size: clamp(48px, 7vw, 88px);
+  font-size: clamp(36px, min(7vw, 11vh), 88px);
   line-height: 1;
 }
 .player-foot {
@@ -675,10 +711,11 @@ td:last-child {
   min-height: 0;
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
-  grid-auto-rows: minmax(56px, 1fr);
+  grid-auto-rows: minmax(0, 1fr); /* Rows share the height that is left. */
   gap: 8px;
 }
 .keypad button {
+  container-type: size; /* What is on a key fits its size, however small. */
   border: 0;
   border-radius: var(--radius);
   background: var(--surface);
@@ -717,9 +754,60 @@ td:last-child {
 .keypad button:disabled {
   opacity: 0.3;
 }
+/* A field key: the double above and the triple below, small. Dragging the key
+   sets --to-double or --to-triple from 0 to 1, which brings that label to the
+   middle in place of the field. */
+.keypad .field {
+  --to-double: 0;
+  --to-triple: 0;
+  position: relative;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  overflow: hidden;
+}
+.keypad .field .single {
+  opacity: calc(1 - var(--to-double) - var(--to-triple));
+}
+.keypad .field .double,
+.keypad .field .triple {
+  position: absolute;
+  inset-inline: 0;
+  color: var(--muted);
+  line-height: 1;
+  font-size: calc(13px + var(--pull) * 15px);
+}
+.keypad .field .double {
+  --pull: var(--to-double);
+  top: calc(8px + var(--pull) * (50% - 8px));
+  transform: translateY(calc(var(--pull) * -50%));
+  opacity: calc(1 - var(--to-triple));
+}
+.keypad .field .triple {
+  --pull: var(--to-triple);
+  bottom: calc(8px + var(--pull) * (50% - 8px));
+  transform: translateY(calc(var(--pull) * 50%));
+  opacity: calc(1 - var(--to-double));
+}
+/* No room for the small labels: show them only while dragged. */
+@container (max-height: 70px) {
+  .keypad .field .double,
+  .keypad .field .triple {
+    opacity: var(--pull);
+  }
+}
+.keypad .field.dragged {
+  background: #3fbf7f;
+}
+.keypad .field.dragged span {
+  color: #0d2318;
+}
+.keypad .field.dragged.pressed {
+  filter: none;
+}
 .miss-icon {
   display: block;
-  height: clamp(44px, 11vh, 96px);
+  height: min(80cqh, 55cqw, 96px);
   width: auto;
   margin: auto;
 }
@@ -732,6 +820,64 @@ td:last-child {
   .keypad .wide {
     grid-column: auto;
     order: 1;
+  }
+}
+/* Small windows: the scores give up height, so the keys stay big enough. */
+@media (max-height: 700px), (max-width: 600px) {
+  .game-screen {
+    gap: 6px;
+    padding: 0 8px 8px;
+  }
+  .game-top {
+    margin-inline: -8px;
+    padding: 4px 8px;
+    gap: 4px 12px;
+  }
+  .game-top .button {
+    min-height: 36px;
+    padding: 0 12px;
+  }
+  .scoreboard,
+  .keypad {
+    gap: 6px;
+  }
+  .player-card {
+    padding: 4px 12px;
+    gap: 4px;
+  }
+  .slot {
+    height: 26px;
+  }
+  .last-visit {
+    padding: 0 10px;
+    font-size: 15px;
+  }
+}
+@media (max-width: 600px) {
+  .scoreboard {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .game-top .muted,
+  .player-card [data-role="meta"] {
+    display: none;
+  }
+  .game-top .row {
+    flex-wrap: nowrap;
+    gap: 4px;
+  }
+  .game-top .button {
+    padding: 0 8px;
+    font-size: 13px;
+  }
+}
+/* A phone on its side has room for little more than scores and keys. */
+@media (max-height: 480px) {
+  .player-foot,
+  .status {
+    display: none;
+  }
+  .game-top .button {
+    min-height: 32px;
   }
 }
 .board {

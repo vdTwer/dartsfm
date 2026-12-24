@@ -1,6 +1,7 @@
 import type { Player } from "../store.ts";
 import { formatAverage, formatCount } from "./format.ts";
 import { Page } from "./layout.tsx";
+import { PlayerName } from "./player_name.tsx";
 
 /** The player list: add, rename, and switch players on or off. */
 export function PlayersPage(props: {
@@ -29,7 +30,9 @@ export function PlayersPage(props: {
           return (
             <li class="list-link" style={player.active ? undefined : "opacity: 0.6"}>
               <a href={`/players/${player.id}`} class="stack" style="gap: 0; flex: 1 1 200px; color: inherit">
-                <strong style="font-size: 18px">{player.name}</strong>
+                <strong style="font-size: 18px">
+                  <PlayerName id={player.id} name={player.name} />
+                </strong>
                 <span class="muted small">
                   {summary && summary.games > 0
                     ? `${formatCount(summary.games, "Spiel", "Spiele")} · Ø ${formatAverage(summary.average)}`

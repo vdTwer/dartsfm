@@ -1,5 +1,6 @@
 import type { Player } from "../store.ts";
 import { Page } from "./layout.tsx";
+import { PlayerName } from "./player_name.tsx";
 
 /**
  * Form to start a tournament, or to rename the running one and change its
@@ -38,7 +39,9 @@ export function TournamentFormPage(props: {
           )}
           {props.players.map((player) => (
             <div class="row" style="justify-content: space-between">
-              <label for={`points-${player.id}`}>{player.name}</label>
+              <label for={`points-${player.id}`}>
+                <PlayerName id={player.id} name={player.name} />
+              </label>
               <input
                 id={`points-${player.id}`}
                 name={`points-${player.id}`}

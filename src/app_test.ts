@@ -382,6 +382,6 @@ Deno.test("a friendly game plays like any other but counts for no tournament", a
 
 /** The table on the overview as [name, points] rows. */
 function loadStandings(html: string): string[][] {
-  return [...html.matchAll(/<a href="\/players\/\d+">([^<]+)<\/a><\/td><td class="right num">(\d+)</g)]
+  return [...html.matchAll(/<\/i>([^<]+)<\/span><\/a><\/td><td class="right num">(\d+)</g)]
     .map((m) => [m[1], m[2]]);
 }
