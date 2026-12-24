@@ -34,6 +34,7 @@ export function GamePage(props: {
           <a class="back" href="/">← Übersicht</a>
           <span class="muted">{formatGameName(game)} · {formatRules(game.rules)}</span>
           <div class="row">
+            <button class="button" type="button" id="fullscreen" hidden>Vollbild</button>
             <button class="button" type="button" data-key="sound" aria-pressed="true">Ton ist an</button>
             <button class="button" type="button" data-key="undo">Rückgängig</button>
             <form
@@ -74,12 +75,12 @@ export function GamePage(props: {
           <button type="button" class="modifier" data-key="D" aria-pressed="false" aria-label="Doppel">
             D
           </button>
-          {FIELDS.slice(0, 10).map((key) => <button type="button" data-key={key}>{key}</button>)}
+          {FIELDS.slice(0, 10).map((key) => <FieldKey field={key} double={`D${key}`} triple={`T${key}`} />)}
           <button type="button" class="modifier" data-key="T" aria-pressed="false" aria-label="Triple">
             T
           </button>
-          {FIELDS.slice(10).map((key) => <button type="button" data-key={key}>{key}</button>)}
-          <button type="button" class="wide" data-key="25" aria-label="25, mit D Bull">25</button>
+          {FIELDS.slice(10).map((key) => <FieldKey field={key} double={`D${key}`} triple={`T${key}`} />)}
+          <FieldKey field="25" double="Bull" wide />
           <button type="button" class="wide" data-key="0" aria-label="Fehlwurf">
             <MissIcon />
           </button>
@@ -95,6 +96,21 @@ export function GamePage(props: {
       />
       <script type="module" src="/static/game.js"></script>
     </Document>
+  );
+}
+
+/**
+ * The key of one field. Tapped it is the single, dragged up the double and
+ * dragged down the triple; the small labels say so and grow as it is dragged.
+ */
+function FieldKey(props: { field: string; double: string; triple?: string; wide?: boolean }) {
+  const { field, double, triple } = props;
+  return (
+    <button type="button" class={props.wide ? "field wide" : "field"} data-key={field} aria-label={field}>
+      <span class="double">{double}</span>
+      <span class="single">{field}</span>
+      {triple && <span class="triple">{triple}</span>}
+    </button>
   );
 }
 

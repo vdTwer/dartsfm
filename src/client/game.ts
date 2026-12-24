@@ -13,6 +13,8 @@
 
 import { type Dart, dart, dartValue, formatDart, parseDart, scoreVisit } from "../domain/darts.ts";
 import type { GameSnapshot } from "../domain/snapshot.ts";
+import { DRAG_DISTANCE, draggedDart } from "./drag.ts";
+import { setUpFullscreen } from "./fullscreen.ts";
 import { callOut, play, prepareSound, silence, unlockSound } from "./sound.ts";
 
 const screen = document.querySelector<HTMLElement>(".game-screen")!;
@@ -30,6 +32,8 @@ let snapshot: GameSnapshot = JSON.parse(document.querySelector("#game-state")!.t
 let pending: Dart[] = [];
 /** `D` or `T` when the next field tapped is a double or triple. */
 let modifier: "D" | "T" | null = null;
+/** The field key under a finger, and where the finger went down. */
+let held: { button: HTMLButtonElement; pointerId: number; startY: number } | null = null;
 /** Requests run one at a time, in this chain. */
 let queue: Promise<void> = Promise.resolve();
 /** Goes up when a request fails, so the taps queued behind it are dropped. */
@@ -39,11 +43,35 @@ let soundOn = localStorage.getItem("darts-sound") !== "off";
 // Pointerdown fires for every touch, even for two quick taps on the same
 // button, where iOS may swallow the second click. Clicks still come from the
 // keyboard (detail 0), so the screen works without a touchscreen too.
+//
+// Fields count when the finger lifts, since it may drag the key first; all
+// other keys count at once.
 document.addEventListener("pointerdown", (event) => {
   const button = (event.target as Element).closest<HTMLButtonElement>("button[data-key]");
   if (!button || button.disabled) return;
   event.preventDefault();
-  press(button);
+  release(); // Two thumbs overlap in quick typing: the earlier key counts first.
+  if (button.disabled) return; // That dart may have changed what can be pressed.
+  if (!button.classList.contains("field")) {
+    press(button);
+    return;
+  }
+  if (soundOn) play("key");
+  button.setPointerCapture(event.pointerId);
+  showDrag(button, 0);
+  button.classList.add("pressed");
+  held = { button, pointerId: event.pointerId, startY: event.clientY };
+});
+document.addEventListener("pointermove", (event) => {
+  if (held?.pointerId === event.pointerId) showDrag(held.button, event.clientY - held.startY);
+});
+document.addEventListener("pointerup", (event) => {
+  if (held?.pointerId === event.pointerId) release(event.clientY);
+});
+document.addEventListener("pointercancel", (event) => {
+  if (held?.pointerId !== event.pointerId) return;
+  settle(held.button);
+  held = null;
 });
 document.addEventListener("click", (event) => {
   const button = (event.target as Element).closest<HTMLButtonElement>("button[data-key]");
@@ -53,6 +81,48 @@ document.addEventListener("click", (event) => {
 // as one: touchend on iOS, mousedown and keydown everywhere.
 for (const type of ["touchend", "mousedown", "keydown"]) {
   document.addEventListener(type, () => soundOn && unlockSound(), { passive: true });
+}
+
+/** Counts the held key, if there is one. Without `y`, where it was last dragged to. */
+function release(y?: number): void {
+  if (!held) return;
+  const { button, startY } = held;
+  held = null;
+  setTimeout(() => settle(button), 120);
+  if (button.disabled) return; // The game ended meanwhile.
+  const dy = y === undefined ? Number(button.dataset.dy ?? 0) : y - startY;
+  const segment = Number(button.dataset.key);
+  throwAt(segment, draggedDart(segment, dy));
+  render();
+}
+
+/** Moves the key's double or triple label with the finger, and colors the key once it counts. */
+function showDrag(button: HTMLButtonElement, dy: number): void {
+  const segment = Number(button.dataset.key);
+  const pull = Math.min(Math.abs(dy) / DRAG_DISTANCE, 1);
+  const hasRing = dart(segment, dy < 0 ? 2 : 3) !== null;
+  button.dataset.dy = String(dy);
+  button.style.setProperty("--to-double", String(dy < 0 && hasRing ? pull : 0));
+  button.style.setProperty("--to-triple", String(dy > 0 && hasRing ? pull : 0));
+  button.classList.toggle("dragged", draggedDart(segment, dy) !== null);
+}
+
+/** Puts a key back as it was, unless it is held again already. */
+function settle(button: HTMLButtonElement): void {
+  if (held?.button === button) return;
+  showDrag(button, 0);
+  button.classList.remove("pressed");
+}
+
+/** Sends one dart: the dragged one, or the field with D or T if pressed before. */
+function throwAt(segment: number, dragged: Dart | null): void {
+  const thrown = dragged ??
+    dart(segment, segment === 0 ? 1 : modifier === "T" ? 3 : modifier === "D" ? 2 : 1);
+  modifier = null;
+  if (thrown) {
+    pending.push(thrown);
+    send("darts", thrown);
+  }
 }
 
 function press(button: HTMLButtonElement): void {
@@ -79,13 +149,7 @@ function press(button: HTMLButtonElement): void {
     modifier = null;
     send("darts/undo");
   } else {
-    const segment = Number(key);
-    const thrown = dart(segment, segment === 0 ? 1 : modifier === "T" ? 3 : modifier === "D" ? 2 : 1);
-    modifier = null;
-    if (thrown) {
-      pending.push(thrown);
-      send("darts", thrown);
-    }
+    throwAt(Number(key), null);
   }
   render();
 }
@@ -210,7 +274,7 @@ function render(): void {
 /** `Anna: T20 T20 20 = 140`, `Bust! Anna bleibt auf 32.` or `Anna checkt 40 aus.` */
 function describeLastVisit(): string {
   const last = snapshot.lastVisit;
-  if (!last) return "Erster Dart: Feld antippen, D oder T vorher für Doppel oder Triple.";
+  if (!last) return "Feld antippen. Nach oben ziehen: Doppel, nach unten ziehen: Triple.";
   const name = snapshot.players.find((p) => p.id === last.playerId)?.name ?? "";
   const darts = last.darts.join(" ");
   if (last.kind === "bust") return `Bust! ${name}: ${darts}`;
@@ -219,4 +283,8 @@ function describeLastVisit(): string {
 }
 
 prepareSound();
+setUpFullscreen((hint) => {
+  status.className = "status";
+  status.textContent = hint;
+});
 render();
