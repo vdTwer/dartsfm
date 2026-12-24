@@ -41,6 +41,8 @@ Ready to try it? Jump to the [installation instructions](#installation).
   the tournament table reversed on the first game of a new day. Ties stay random, and the order can be changed
   by hand before the start.
 - Start points carry over a tournament that began on paper.
+- Every player gets a fixed color by itself, shown next to the name on every page. The first eight players all
+  differ, also for people with red-green color blindness.
 - Players can be added, renamed and set inactive at any time; old games and stats stay intact.
 - A history of every game with each visit, round by round, and an archive of ended tournaments.
 - Friendly games (Freundschaftsspiele), with or without a running tournament: they play like any game but give
@@ -71,7 +73,7 @@ Ready to try it? Jump to the [installation instructions](#installation).
 - The unlock cookie (HttpOnly, SameSite=Lax, Secure behind HTTPS) ends one hour after the last action.
   Changing the password signs out every other device.
 - Form posts from other sites are refused (CSRF check on the Origin header).
-- 35 tests cover the scoring rules, the throw order, the table, the statistics, the database migrations and
+- 36 tests cover the scoring rules, the throw order, the table, the statistics, the database migrations and
   whole request flows.
 
 ## Tech stack

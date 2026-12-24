@@ -5,6 +5,7 @@ import type { Player } from "../store.ts";
 import { HeatBoard } from "./board.tsx";
 import { formatAverage, formatCount, formatPercent, formatShortDay } from "./format.ts";
 import { Page } from "./layout.tsx";
+import { PlayerName } from "./player_name.tsx";
 
 /** Which games the statistics cover. */
 export interface StatsFilter {
@@ -47,7 +48,9 @@ export function PlayerPage(props: {
       <div class="head">
         <div class="stack">
           <a class="small" href="/players">← Spieler</a>
-          <h1>{player.name}</h1>
+          <h1>
+            <PlayerName id={player.id} name={player.name} />
+          </h1>
           {props.standing && (
             <span class="muted">
               {props.standing.row.place}. Platz im {props.standing.tournamentName} ·{" "}

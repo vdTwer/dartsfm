@@ -4,6 +4,7 @@ import { threeDartAverage } from "../domain/standings.ts";
 import type { ReplayedGame } from "../tournament.ts";
 import { formatAverage, formatCount, formatDay, formatGameName, formatRules } from "./format.ts";
 import { Page } from "./layout.tsx";
+import { PlayerName } from "./player_name.tsx";
 
 /** A finished game: places, points and every visit. */
 export function GameDetailPage(props: {
@@ -51,7 +52,9 @@ export function GameDetailPage(props: {
               <span class={player.place === 1 ? "chip first" : "chip"} style="align-self: flex-start">
                 {player.place}. Platz{!friendly && ` · +${pointsForPlace(player.place ?? 0)}`}
               </span>
-              <strong style="font-size: 20px">{props.names.get(player.playerId)}</strong>
+              <strong style="font-size: 20px">
+                <PlayerName id={player.playerId} name={props.names.get(player.playerId)} />
+              </strong>
               <span class="muted small">
                 Ø {formatAverage(threeDartAverage(player.pointsScored, player.dartsThrown))} ·{" "}
                 {formatCount(player.dartsThrown, "Dart", "Darts")} ·{" "}
@@ -71,7 +74,11 @@ export function GameDetailPage(props: {
             <thead>
               <tr>
                 <th>Runde</th>
-                {stored.order.map((id) => <th>{props.names.get(id)}</th>)}
+                {stored.order.map((id) => (
+                  <th>
+                    <PlayerName id={id} name={props.names.get(id)} />
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody>

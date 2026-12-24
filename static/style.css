@@ -319,7 +319,7 @@ legend {
   opacity: 0;
   pointer-events: none;
 }
-.choice span {
+.choice > span {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
@@ -339,6 +339,26 @@ legend {
 .choice input:focus-visible + span {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+/* A player's name after a dot in the player's color. */
+.player-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45em;
+}
+.player-dot {
+  flex-shrink: 0;
+  width: 0.7em;
+  height: 0.7em;
+  border-radius: 50%;
+}
+.chip .player-dot {
+  margin-left: 3px;
+}
+.chip.first .player-dot,
+.choice input:checked + span .player-dot {
+  box-shadow: 0 0 0 2px #fff;
 }
 
 .segmented {
@@ -582,6 +602,14 @@ body.dark {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+/* A bar in the player's color, on the inside, so the red frame stays whole. */
+.player-card::before {
+  content: "";
+  flex-shrink: 0;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--player);
 }
 .player-card[aria-current] {
   border-color: #e0493e;

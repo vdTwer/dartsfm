@@ -2,6 +2,7 @@ import type { GameRules } from "../domain/game.ts";
 import type { GameSnapshot } from "../domain/snapshot.ts";
 import { formatGameName, formatRules } from "./format.ts";
 import { Document } from "./layout.tsx";
+import { playerColor } from "./player_name.tsx";
 
 const FIELDS = Array.from({ length: 20 }, (_, i) => String(i + 1));
 
@@ -52,7 +53,11 @@ export function GamePage(props: {
           style={`--players: ${snapshot.players.length}`}
         >
           {snapshot.players.map((player) => (
-            <article class="player-card" data-player={String(player.id)}>
+            <article
+              class="player-card"
+              data-player={String(player.id)}
+              style={`--player: ${playerColor(player.id)}`}
+            >
               <div class="player-head">
                 <strong class="player-name">{player.name}</strong>
                 <span class="chip" data-role="chip" hidden></span>

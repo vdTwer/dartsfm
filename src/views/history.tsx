@@ -2,6 +2,7 @@ import type { Tournament } from "../store.ts";
 import type { ReplayedGame } from "../tournament.ts";
 import { formatCount, formatDay, formatGameName, formatRules, formatTime } from "./format.ts";
 import { Page } from "./layout.tsx";
+import { PlayerName } from "./player_name.tsx";
 
 /** Every game of a tournament, or every friendly game, newest day first. */
 export function HistoryPage(props: {
@@ -64,7 +65,7 @@ export function HistoryPage(props: {
                     {game.state.isFinished
                       ? game.state.placings.map((id, index) => (
                         <span class={index === 0 ? "chip first" : "chip"}>
-                          {index + 1}. {props.names.get(id)}
+                          {index + 1}. <PlayerName id={id} name={props.names.get(id)} />
                         </span>
                       ))
                       : <span class="chip warn">Läuft</span>}
