@@ -1,6 +1,6 @@
 /**
- * Dragging a key of the keypad, as on an iPad keyboard: up for the double,
- * down for the triple. Pure, so it can be tested without a browser.
+ * Dragging a key of the keypad, as on an iPad keyboard: down for the double,
+ * up for the triple. Pure, so it can be tested without a browser.
  *
  * @module
  */
@@ -18,5 +18,5 @@ export const DRAG_DISTANCE = 24;
  */
 export function draggedDart(segment: number, dy: number): Dart | null {
   if (Math.abs(dy) < DRAG_DISTANCE) return null;
-  return dart(segment, dy < 0 ? 2 : 3);
+  return dart(segment, dy > 0 ? 2 : 3);
 }

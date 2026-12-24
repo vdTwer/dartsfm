@@ -100,10 +100,10 @@ function release(y?: number): void {
 function showDrag(button: HTMLButtonElement, dy: number): void {
   const segment = Number(button.dataset.key);
   const pull = Math.min(Math.abs(dy) / DRAG_DISTANCE, 1);
-  const hasRing = dart(segment, dy < 0 ? 2 : 3) !== null;
+  const hasRing = dart(segment, dy > 0 ? 2 : 3) !== null;
   button.dataset.dy = String(dy);
-  button.style.setProperty("--to-double", String(dy < 0 && hasRing ? pull : 0));
-  button.style.setProperty("--to-triple", String(dy > 0 && hasRing ? pull : 0));
+  button.style.setProperty("--to-double", String(dy > 0 && hasRing ? pull : 0));
+  button.style.setProperty("--to-triple", String(dy < 0 && hasRing ? pull : 0));
   button.classList.toggle("dragged", draggedDart(segment, dy) !== null);
 }
 
@@ -274,7 +274,7 @@ function render(): void {
 /** `Anna: T20 T20 20 = 140`, `Bust! Anna bleibt auf 32.` or `Anna checkt 40 aus.` */
 function describeLastVisit(): string {
   const last = snapshot.lastVisit;
-  if (!last) return "Feld antippen. Nach oben ziehen: Doppel, nach unten ziehen: Triple.";
+  if (!last) return "Feld antippen. Nach unten ziehen: Doppel, nach oben ziehen: Triple.";
   const name = snapshot.players.find((p) => p.id === last.playerId)?.name ?? "";
   const darts = last.darts.join(" ");
   if (last.kind === "bust") return `Bust! ${name}: ${darts}`;

@@ -105,8 +105,9 @@ export function GamePage(props: {
 }
 
 /**
- * The key of one field. Tapped it is the single, dragged up the double and
- * dragged down the triple; the small labels say so and grow as it is dragged.
+ * The key of one field. Tapped it is the single, dragged down the double and
+ * dragged up the triple: the drag pulls the small label from the far edge to
+ * the middle, as on an iPad keyboard.
  */
 function FieldKey(props: { field: string; double: string; triple?: string; wide?: boolean }) {
   const { field, double, triple } = props;
