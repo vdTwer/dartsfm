@@ -652,6 +652,9 @@ body.dark {
   font-weight: 600;
   white-space: nowrap;
 }
+.last-visit.empty {
+  visibility: hidden;
+}
 .last-visit.bust {
   background: var(--warn-ink);
   color: #3a1f05;
@@ -684,33 +687,28 @@ body.dark {
   background: var(--ink);
   color: var(--ground);
 }
+.slot.past {
+  border: 0;
+  background: var(--sunken);
+  color: var(--muted);
+}
 .slots.bust .slot.filled {
   background: var(--warn-ink);
 }
 .status {
-  min-height: 24px;
   text-align: center;
-  color: var(--muted);
-}
-.status.checkout {
-  color: var(--good-ink);
-  font-weight: 600;
-}
-.status.bust {
-  color: var(--warn-ink);
-  font-weight: 600;
-}
-.status.bad {
   color: var(--bad-ink);
   font-weight: 600;
 }
-/* Landscape: D before 1 to 10 and T before 11 to 20, since a double or
-   triple is pressed before its field; then 25, 0 and delete, wide. */
+.status:empty {
+  display: none;
+}
+/* Landscape: two rows of ten fields, then 25, 0 and delete, wide. */
 .keypad {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-template-columns: repeat(30, minmax(0, 1fr));
   grid-auto-rows: minmax(0, 1fr); /* Rows share the height that is left. */
   gap: 8px;
 }
@@ -726,22 +724,11 @@ body.dark {
   cursor: pointer;
   transition: transform 60ms, filter 60ms;
 }
-.keypad .modifier {
-  grid-column: span 2;
+.keypad .field {
+  grid-column: span 3;
 }
 .keypad .wide {
-  grid-column: span 4;
-}
-/* Doubles and triples are the green rings of a board. */
-.keypad button.modifier {
-  background: #1d4a35;
-  color: #c9efd9;
-  font-weight: 700;
-}
-.keypad button.modifier[aria-pressed="true"] {
-  background: #3fbf7f;
-  color: #0d2318;
-  box-shadow: inset 0 0 0 3px #c9efd9;
+  grid-column: span 10;
 }
 .keypad button.delete {
   background: var(--accent);
@@ -754,12 +741,24 @@ body.dark {
 .keypad button:disabled {
   opacity: 0.3;
 }
+/* Typed as numbers, so that they can be animated. */
+@property --to-double {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+@property --to-triple {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
 /* A field key: the double above and the triple below, small. Dragging the key
    sets --to-double or --to-triple from 0 to 1, which brings that label to the
    middle in place of the field. */
 .keypad .field {
-  --to-double: 0;
-  --to-triple: 0;
+  /* The label trails the finger a little, so even a quick flick is seen to slide. */
+  transition: transform 60ms, filter 60ms, background 200ms, --to-double 200ms ease-out,
+    --to-triple 200ms ease-out;
   position: relative;
   display: grid;
   place-items: center;
@@ -812,14 +811,12 @@ body.dark {
   margin: auto;
 }
 @media (orientation: portrait) {
-  /* 1 to 20 in rows of five, then D, T, 25, 0 and delete. */
+  /* 1 to 20 in rows of five, then 25, 0 and delete. */
   .keypad {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(15, minmax(0, 1fr));
   }
-  .keypad .modifier,
   .keypad .wide {
-    grid-column: auto;
-    order: 1;
+    grid-column: span 5;
   }
 }
 /* Small windows: the scores give up height, so the keys stay big enough. */
@@ -872,8 +869,7 @@ body.dark {
 }
 /* A phone on its side has room for little more than scores and keys. */
 @media (max-height: 480px) {
-  .player-foot,
-  .status {
+  .player-foot {
     display: none;
   }
   .game-top .button {

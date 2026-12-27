@@ -1,5 +1,4 @@
 import { pointsForPlace, type ScoredVisit } from "../domain/game.ts";
-import { ORDER_RULE_LABELS } from "../domain/order.ts";
 import { threeDartAverage } from "../domain/standings.ts";
 import type { ReplayedGame } from "../tournament.ts";
 import { formatAverage, formatCount, formatDay, formatGameName, formatRules } from "./format.ts";
@@ -29,7 +28,6 @@ export function GameDetailPage(props: {
             {name} · {formatDay(stored.day)} · {formatRules(stored.rules)}
           </span>
           <h1>{winner} gewinnt.</h1>
-          <span class="muted small">Reihenfolge: {ORDER_RULE_LABELS[stored.orderRule]}</span>
         </div>
         {props.mayReopen && (
           <div class="row">
@@ -67,7 +65,6 @@ export function GameDetailPage(props: {
       <section class="card flush">
         <div class="card-head">
           <h2>Aufnahmen</h2>
-          <span class="muted small">Geworfen, darunter der Rest</span>
         </div>
         <div class="scroll">
           <table>

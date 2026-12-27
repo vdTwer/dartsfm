@@ -37,11 +37,10 @@ export function GamePage(props: {
           <div class="row">
             <button class="button" type="button" id="fullscreen" hidden>Vollbild</button>
             <button class="button" type="button" data-key="sound" aria-pressed="true">Ton ist an</button>
-            <button class="button" type="button" data-key="undo">Rückgängig</button>
             <form
               method="post"
               action={`/games/${game.id}/abort`}
-              onsubmit="return confirm('Spiel abbrechen? Alle Würfe dieses Spiels werden gelöscht.')"
+              onsubmit="return confirm('Spiel abbrechen und löschen?')"
             >
               <button class="button" type="submit">Spiel abbrechen</button>
             </form>
@@ -70,21 +69,14 @@ export function GamePage(props: {
               </div>
               <div class="player-foot">
                 <span class="muted small" data-role="meta"></span>
-                <span class="last-visit" data-role="last" hidden></span>
+                <span class="last-visit" data-role="last"></span>
               </div>
             </article>
           ))}
         </section>
         <p id="status" class="status" role="status" aria-live="polite"></p>
         <div id="keypad" class="keypad" aria-label="Tastenfeld">
-          <button type="button" class="modifier" data-key="D" aria-pressed="false" aria-label="Doppel">
-            D
-          </button>
-          {FIELDS.slice(0, 10).map((key) => <FieldKey field={key} double={`D${key}`} triple={`T${key}`} />)}
-          <button type="button" class="modifier" data-key="T" aria-pressed="false" aria-label="Triple">
-            T
-          </button>
-          {FIELDS.slice(10).map((key) => <FieldKey field={key} double={`D${key}`} triple={`T${key}`} />)}
+          {FIELDS.map((key) => <FieldKey field={key} double={`D${key}`} triple={`T${key}`} />)}
           <FieldKey field="25" double="Bull" wide />
           <button type="button" class="wide" data-key="0" aria-label="Fehlwurf">
             <MissIcon />

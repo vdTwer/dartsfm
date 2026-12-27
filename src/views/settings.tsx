@@ -19,13 +19,13 @@ export function SettingsPage(props: {
       <section class="card">
         <div class="stack" style="gap: 4px">
           <h2>Turnier</h2>
-          <span class="muted small">
-            {props.active
-              ? `${props.active.tournament.name} läuft seit dem ${
-                formatDate(props.active.tournament.startedAt, props.timeZone)
-              } · ${formatCount(props.active.games, "Spiel", "Spiele")}`
-              : "Gerade läuft kein Turnier."}
-          </span>
+          {props.active && (
+            <span class="muted small">
+              {props.active.tournament.name} · seit{" "}
+              {formatDate(props.active.tournament.startedAt, props.timeZone)} ·{" "}
+              {formatCount(props.active.games, "Spiel", "Spiele")}
+            </span>
+          )}
         </div>
         <div class="row">
           {props.active
@@ -35,7 +35,7 @@ export function SettingsPage(props: {
                 <form
                   method="post"
                   action="/tournament/end"
-                  onsubmit="return confirm('Turnier beenden? Die Tabelle wird eingefroren.')"
+                  onsubmit="return confirm('Turnier endgültig beenden?')"
                 >
                   <button class="button danger" type="submit">Turnier beenden</button>
                 </form>
@@ -52,7 +52,7 @@ export function SettingsPage(props: {
                   <a class="list-link" style="padding: 10px 0" href={`/games?tournament=${t.id}`}>
                     <span>{t.name}</span>
                     <span class="muted small">
-                      beendet am {t.endedAt && formatDate(t.endedAt, props.timeZone)}
+                      {t.endedAt && formatDate(t.endedAt, props.timeZone)}
                     </span>
                   </a>
                 </li>
@@ -66,7 +66,7 @@ export function SettingsPage(props: {
         <div class="stack" style="gap: 4px">
           <h2>Passwort ändern</h2>
           <span class="muted small">
-            Mindestens {MIN_PASSWORD_LENGTH} Zeichen. Alle anderen Geräte werden danach abgemeldet.
+            Mindestens {MIN_PASSWORD_LENGTH} Zeichen
           </span>
         </div>
         <div class="grid4">
@@ -104,25 +104,14 @@ export function SettingsPage(props: {
 
       <section class="card">
         <div class="head">
-          <div class="stack" style="gap: 4px">
-            <h2>Rohdaten</h2>
-            <span class="muted small">Jeder geworfene Dart aller Spiele als CSV-Tabelle.</span>
-          </div>
-          <a class="button" href="/export/darts.csv" download>Herunterladen</a>
+          <h2>Rohdaten</h2>
+          <a class="button" href="/export/darts.csv" download>CSV herunterladen</a>
         </div>
       </section>
 
-      <section class="card">
-        <div class="head">
-          <div class="stack" style="gap: 4px">
-            <h2>Dieses Gerät</h2>
-            <span class="muted small">Bleibt entsperrt bis eine Stunde nach der letzten Aktion.</span>
-          </div>
-          <form method="post" action="/logout">
-            <button class="button" type="submit">Abmelden</button>
-          </form>
-        </div>
-      </section>
+      <form method="post" action="/logout">
+        <button class="button" type="submit">Abmelden</button>
+      </form>
     </Page>
   );
 }

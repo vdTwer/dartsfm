@@ -213,7 +213,6 @@ Deno.test("the game screen records and takes back single darts", async () => {
   const bust = await throwDart(15, 3);
   assertEquals(bust.body.currentPlayerId, ben.id);
   assertEquals(bust.body.lastVisit, {
-    playerId: anna.id,
     kind: "bust",
     points: 0,
     darts: ["T20", "0", "T15"],
@@ -221,7 +220,7 @@ Deno.test("the game screen records and takes back single darts", async () => {
   assertEquals(bust.body.players.map((p: { remaining: number }) => p.remaining), [101, 101]);
   assertEquals(
     bust.body.players.map((p: { lastVisit: unknown }) => p.lastVisit),
-    [{ kind: "bust", points: 0 }, null],
+    [{ kind: "bust", points: 0, darts: ["T20", "0", "T15"] }, null],
     "each card shows its player's last visit",
   );
 

@@ -8,7 +8,7 @@
  */
 
 import { formatDart, visitDarts, type VisitOutcome } from "./darts.ts";
-import type { GameState } from "./game.ts";
+import type { GameState, ScoredVisit } from "./game.ts";
 import { threeDartAverage } from "./standings.ts";
 
 export interface GameSnapshot {
@@ -26,19 +26,21 @@ export interface GameSnapshot {
     readonly dartsThrown: number;
     /** Three-dart average, `null` before the first dart. */
     readonly average: number | null;
-    /** The player's last finished visit (Aufnahme), `null` before the first. A bust scores 0. */
-    readonly lastVisit: { readonly kind: VisitOutcome["kind"]; readonly points: number } | null;
+    /** The player's last finished visit (Aufnahme), `null` before the first. */
+    readonly lastVisit: FinishedVisit | null;
   }[];
   /** Labels (`T20`, `5` …) of the darts of the visit still being thrown. */
   readonly openDarts: readonly string[];
   /** The last visit that is over, or `null` before the first one. */
-  readonly lastVisit: {
-    readonly playerId: number;
-    readonly kind: "scored" | "bust" | "checkout";
-    readonly points: number;
-    /** Labels of its darts; empty for a visit typed as a sum. */
-    readonly darts: readonly string[];
-  } | null;
+  readonly lastVisit: FinishedVisit | null;
+}
+
+export interface FinishedVisit {
+  readonly kind: VisitOutcome["kind"];
+  /** 0 for a bust. */
+  readonly points: number;
+  /** Labels of its darts; empty for a visit typed as a sum. */
+  readonly darts: readonly string[];
 }
 
 /** Builds the snapshot of a replayed game. Unknown players are named "?". */
@@ -60,17 +62,14 @@ export function gameSnapshot(
         place: p.place,
         dartsThrown: p.dartsThrown,
         average: threeDartAverage(p.pointsScored, p.dartsThrown),
-        lastVisit: own ? { kind: own.outcome.kind, points: own.outcome.points } : null,
+        lastVisit: own ? finishedVisit(own) : null,
       };
     }),
     openDarts: state.openVisit ? visitDarts(state.openVisit.visit).map(formatDart) : [],
-    lastVisit: last
-      ? {
-        playerId: last.playerId,
-        kind: last.outcome.kind,
-        points: last.outcome.points,
-        darts: visitDarts(last.visit).map(formatDart),
-      }
-      : null,
+    lastVisit: last ? finishedVisit(last) : null,
   };
+}
+
+function finishedVisit({ visit, outcome }: ScoredVisit): FinishedVisit {
+  return { kind: outcome.kind, points: outcome.points, darts: visitDarts(visit).map(formatDart) };
 }

@@ -19,10 +19,6 @@ export function TournamentFormPage(props: {
       <div class="stack">
         <a class="small" href="/settings">← Einstellungen</a>
         <h1>{isNew ? "Neues Turnier" : "Turnier bearbeiten"}</h1>
-        <p class="muted">
-          Startpunkte übernehmen euren bisherigen Stand. Sie zählen für die Tabelle, aber nicht für die
-          Statistik, weil es zu ihnen keine Würfe gibt.
-        </p>
       </div>
       {props.error && <p class="notice bad" role="alert">{props.error}</p>}
       <form class="card" method="post" action={isNew ? "/tournaments" : "/tournament"}>

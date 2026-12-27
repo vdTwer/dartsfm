@@ -84,12 +84,7 @@ export function NewGamePage(props: {
                 </label>
               ))}
             </div>
-            {props.players.length < 2 && (
-              <p class="muted small">
-                Für ein Spiel braucht es mindestens zwei aktive Spieler.{" "}
-                <a href="/players">Spieler verwalten</a>
-              </p>
-            )}
+            {props.players.length < 2 && <a class="small" href="/players">Spieler anlegen</a>}
           </fieldset>
           <fieldset>
             <legend>Startpunktzahl</legend>
@@ -153,11 +148,6 @@ export function NewGamePage(props: {
                 <span>Double Out</span>
               </label>
             </div>
-            <p class="muted small">
-              {choices.doubleOut
-                ? "Der letzte Dart muss ein Doppel oder das Bull sein. Ein Rest von 1 ist ein Bust."
-                : "Jedes Feld darf das Spiel beenden."}
-            </p>
           </fieldset>
         </section>
         <section class="card main">
@@ -167,7 +157,7 @@ export function NewGamePage(props: {
               {ORDER_RULE_LABELS[choices.rule]}
             </span>
           </div>
-          {choices.order.length === 0 && <p class="muted">Wähle mindestens zwei Spieler.</p>}
+          {choices.order.length === 0 && <p class="muted">Mindestens zwei Spieler.</p>}
           <ol class="order-list">
             {choices.order.map((id, index) => (
               <li>
@@ -200,11 +190,6 @@ export function NewGamePage(props: {
               </li>
             ))}
           </ol>
-          <p class="muted small">
-            {choices.friendly
-              ? "Ein Freundschaftsspiel zählt nicht fürs Turnier. Die Pfeile ändern die Reihenfolge."
-              : "Wer hinten liegt, wirft zuerst. Die Pfeile ändern die Reihenfolge nur für dieses Spiel."}
-          </p>
           <button
             class="button primary wide"
             type="submit"

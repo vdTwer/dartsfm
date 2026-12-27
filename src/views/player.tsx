@@ -84,7 +84,7 @@ export function PlayerPage(props: {
         </div>
       </div>
 
-      {stats.games === 0 && <p class="notice warn">In dieser Auswahl gibt es noch kein beendetes Spiel.</p>}
+      {stats.games === 0 && <p class="notice warn">Noch keine Spiele.</p>}
 
       <div class="grid4">
         <Kpi
@@ -110,12 +110,6 @@ export function PlayerPage(props: {
               ? "Noch kein sicherer Checkout-Bereich."
               : `${player.name} checkt sicher bis ${stats.reliableUpTo}.`}
           </h2>
-          <span class="muted small">
-            Anteil der Aufnahmen, die vom jeweiligen Rest aus das Spiel beenden. Es zählen nur Reste, die mit
-            drei Darts machbar sind. Sicher heißt: mindestens {formatPercent(RELIABLE_RATE)} bei mindestens
-            {" "}
-            {MIN_ATTEMPTS} Versuchen, auch in allen Bereichen darunter.
-          </span>
         </div>
         {stats.checkoutRanges.map((range) => {
           const share = range.attempts === 0 ? 0 : range.checkouts / range.attempts;
@@ -142,9 +136,7 @@ export function PlayerPage(props: {
       <section class="card">
         <div class="stack" style="gap: 4px">
           <h2>Treffer pro Feld</h2>
-          <span class="muted small">
-            {stats.dartsWithField} einzeln eingegebene Darts. Als Summe eingegebene Aufnahmen fehlen hier.
-          </span>
+          <span class="muted small">{formatCount(stats.dartsWithField, "Dart", "Darts")}</span>
         </div>
         <div class="split" style="align-items: center">
           <div class="main" style="flex-basis: 320px; max-width: 460px">
@@ -163,13 +155,13 @@ export function PlayerPage(props: {
           <DayChart days={stats.averageByDay} />
         </section>
         <section class="card side" style="flex-basis: 420px">
-          <h2>Platzierungen und Aufnahmen</h2>
+          <h2>Platzierungen</h2>
           <PlaceBar counts={stats.placeCounts} />
           <div class="grid4" style="grid-template-columns: repeat(2, minmax(0, 1fr))">
-            <Tile label="Aufnahmen ab 100" value={stats.visitsOf100} />
-            <Tile label="Aufnahmen ab 140" value={stats.visitsOf140} />
-            <Tile label="180er" value={stats.visitsOf180} />
-            <Tile label="Punkte aus Spielen" value={stats.gamePoints} />
+            <Tile label="Aufnahmen 100+" value={stats.visitsOf100} />
+            <Tile label="Aufnahmen 140+" value={stats.visitsOf140} />
+            <Tile label="Aufnahmen 180" value={stats.visitsOf180} />
+            <Tile label="Punkte" value={stats.gamePoints} />
           </div>
         </section>
       </div>
