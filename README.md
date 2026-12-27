@@ -22,8 +22,8 @@ Ready to try it? Jump to the [installation instructions](#installation).
   ends fullscreen on every swipe down, so there you share the page, choose "Zum Home-Bildschirm" and open the
   app from the Home Screen, where it runs without Safari's bars.
 - The game screen never scrolls: scores and keys share the height of the screen, on a tablet, laptop or phone.
-- Each card keeps the darts and points of the player's last visit, muted, until the player throws again; a
-  bust stands out in orange.
+- Each card keeps the darts and points of the player's last visit, muted, until it is the player's turn again;
+  a bust stands out in orange.
 - Every tap is stored as one dart and the scores update at once, without reloading the page. A visit ends by
   itself after the third dart, a checkout or a bust.
 - A click on every press, a sad trombone on a bust and a fanfare on a checkout, and a German announcer that

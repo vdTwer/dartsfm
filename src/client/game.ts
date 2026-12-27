@@ -234,20 +234,18 @@ function render(): void {
     field("remaining").textContent = String(
       isCurrent && visit && outcome ? visit.remainingBefore - outcome.points : player.remaining,
     );
-    // The last visit stays, muted, until the player's next dart.
-    const thrown = isCurrent && visit ? visit.darts : [];
-    const isPast = thrown.length === 0;
-    const labels = isPast ? player.lastVisit?.darts ?? [] : thrown.map(formatDart);
+    // The last visit stays, muted, until it is the player's turn again.
+    const labels = isCurrent ? visit?.darts.map(formatDart) ?? [] : player.lastVisit?.darts ?? [];
     [...field("slots").children].forEach((slot, index) => {
       const label = labels.at(index);
       slot.textContent = label ?? "";
-      slot.classList.toggle("filled", label !== undefined && !isPast);
-      slot.classList.toggle("past", label !== undefined && isPast);
+      slot.classList.toggle("filled", label !== undefined && isCurrent);
+      slot.classList.toggle("past", label !== undefined && !isCurrent);
     });
     field("slots").classList.toggle("bust", isCurrent && outcome?.kind === "bust");
     // Kept in the layout while empty, so the keys below never move.
     const last = field("last");
-    const lastVisit = isPast ? player.lastVisit : null;
+    const lastVisit = isCurrent ? null : player.lastVisit;
     last.className = `last-visit ${lastVisit?.kind ?? "empty"}`;
     last.textContent = lastVisit?.kind === "bust" ? "Bust" : String(lastVisit?.points ?? 0);
     field("meta").textContent = `Ø ${player.average === null ? "–" : average.format(player.average)}`;
