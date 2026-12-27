@@ -71,7 +71,7 @@ export function Page(
       <main class={props.narrow ? "page narrow" : "page"}>
         {props.warning && (
           <p class="notice warn">
-            {props.warning} <a href="/settings">Zu den Einstellungen</a>
+            {props.warning} <a href="/settings">Ändern</a>
           </p>
         )}
         {props.children}

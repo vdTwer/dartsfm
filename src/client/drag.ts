@@ -8,7 +8,7 @@
 import { type Dart, dart } from "../domain/darts.ts";
 
 /** How far a key must be dragged to count, in CSS pixels. A shaky tap stays well below. */
-export const DRAG_DISTANCE = 24;
+export const DRAG_DISTANCE = 40;
 
 /**
  * The dart a drag aims at, or `null` when the drag is too short or the field

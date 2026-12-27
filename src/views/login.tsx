@@ -20,7 +20,7 @@ export function LoginPage(props: { error?: string }) {
         </section>
         <section class="login-form">
           <form method="post" action="/login">
-            <h1>Entsperren</h1>
+            <h1 class="sr-only">Entsperren</h1>
             {props.error && <p class="notice bad" role="alert">{props.error}</p>}
             <div class="field">
               <label for="password">Passwort</label>

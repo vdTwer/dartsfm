@@ -22,6 +22,9 @@ const gameId = screen.dataset.gameId!;
 const doubleOut = screen.dataset.doubleOut === "1";
 const status = document.querySelector<HTMLElement>("#status")!;
 const soundButton = document.querySelector<HTMLButtonElement>("[data-key='sound']")!;
+/** How long a key shows what it counted before it goes back, in ms: a tap, and a double or triple. */
+const SHOW_TAP = 120;
+const SHOW_DRAG = 450;
 /** How long the finish fanfare plays before the results page opens, in ms. */
 const RESULTS_DELAY = 2000;
 const average = new Intl.NumberFormat("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -30,10 +33,10 @@ const average = new Intl.NumberFormat("de-DE", { minimumFractionDigits: 1, maxim
 let snapshot: GameSnapshot = JSON.parse(document.querySelector("#game-state")!.textContent!);
 /** Darts tapped but not yet answered by the server, oldest first. */
 let pending: Dart[] = [];
-/** `D` or `T` when the next field tapped is a double or triple. */
-let modifier: "D" | "T" | null = null;
 /** The field key under a finger, and where the finger went down. */
 let held: { button: HTMLButtonElement; pointerId: number; startY: number } | null = null;
+/** The timers that put released keys back. */
+const settling = new Map<HTMLButtonElement, ReturnType<typeof setTimeout>>();
 /** Requests run one at a time, in this chain. */
 let queue: Promise<void> = Promise.resolve();
 /** Goes up when a request fails, so the taps queued behind it are dropped. */
@@ -58,6 +61,7 @@ document.addEventListener("pointerdown", (event) => {
   }
   if (soundOn) play("key");
   button.setPointerCapture(event.pointerId);
+  clearTimeout(settling.get(button));
   showDrag(button, 0);
   button.classList.add("pressed");
   held = { button, pointerId: event.pointerId, startY: event.clientY };
@@ -70,7 +74,7 @@ document.addEventListener("pointerup", (event) => {
 });
 document.addEventListener("pointercancel", (event) => {
   if (held?.pointerId !== event.pointerId) return;
-  settle(held.button);
+  settle(held.button, 0);
   held = null;
 });
 document.addEventListener("click", (event) => {
@@ -88,11 +92,13 @@ function release(y?: number): void {
   if (!held) return;
   const { button, startY } = held;
   held = null;
-  setTimeout(() => settle(button), 120);
-  if (button.disabled) return; // The game ended meanwhile.
-  const dy = y === undefined ? Number(button.dataset.dy ?? 0) : y - startY;
+  const dy = y === undefined ? Number(button.dataset.dy) : y - startY;
   const segment = Number(button.dataset.key);
-  throwAt(segment, draggedDart(segment, dy));
+  const dragged = draggedDart(segment, dy);
+  showDrag(button, dragged ? dy : 0); // A quick flick still slides all the way.
+  settle(button, dragged ? SHOW_DRAG : SHOW_TAP);
+  if (button.disabled) return; // The game ended meanwhile.
+  throwDart(dragged ?? dart(segment, 1)!);
   render();
 }
 
@@ -107,22 +113,21 @@ function showDrag(button: HTMLButtonElement, dy: number): void {
   button.classList.toggle("dragged", draggedDart(segment, dy) !== null);
 }
 
-/** Puts a key back as it was, unless it is held again already. */
-function settle(button: HTMLButtonElement): void {
-  if (held?.button === button) return;
-  showDrag(button, 0);
-  button.classList.remove("pressed");
+/** Puts a key back as it was after `delay` ms. */
+function settle(button: HTMLButtonElement, delay: number): void {
+  clearTimeout(settling.get(button));
+  settling.set(
+    button,
+    setTimeout(() => {
+      showDrag(button, 0);
+      button.classList.remove("pressed");
+    }, delay),
+  );
 }
 
-/** Sends one dart: the dragged one, or the field with D or T if pressed before. */
-function throwAt(segment: number, dragged: Dart | null): void {
-  const thrown = dragged ??
-    dart(segment, segment === 0 ? 1 : modifier === "T" ? 3 : modifier === "D" ? 2 : 1);
-  modifier = null;
-  if (thrown) {
-    pending.push(thrown);
-    send("darts", thrown);
-  }
+function throwDart(thrown: Dart): void {
+  pending.push(thrown);
+  send("darts", thrown);
 }
 
 function press(button: HTMLButtonElement): void {
@@ -141,16 +146,10 @@ function press(button: HTMLButtonElement): void {
   }
   if (soundOn) play("key");
   button.classList.add("pressed");
-  setTimeout(() => button.classList.remove("pressed"), 120);
+  setTimeout(() => button.classList.remove("pressed"), SHOW_TAP);
 
-  if (key === "D" || key === "T") {
-    modifier = modifier === key ? null : key;
-  } else if (key === "undo") {
-    modifier = null;
-    send("darts/undo");
-  } else {
-    throwAt(Number(key), null);
-  }
+  if (key === "undo") send("darts/undo");
+  else throwDart(dart(Number(key), 1)!);
   render();
 }
 
@@ -194,7 +193,6 @@ function send(path: string, thrown?: Dart): void {
       status.textContent = error instanceof TypeError
         ? "Keine Verbindung zum Server. Bitte die letzten Darts prüfen."
         : (error as Error).message;
-      status.className = "status bad";
     }
   });
 }
@@ -230,61 +228,41 @@ function render(): void {
     card.classList.toggle("done", player.place !== null);
 
     const chip = field("chip");
-    chip.hidden = player.place === null && !isCurrent;
-    chip.textContent = player.place !== null ? `${player.place}. Platz` : "Am Oche";
-    chip.className = player.place !== null ? "chip good" : "chip first";
+    chip.hidden = player.place === null;
+    chip.textContent = `${player.place}. Platz`;
 
     field("remaining").textContent = String(
       isCurrent && visit && outcome ? visit.remainingBefore - outcome.points : player.remaining,
     );
-    const shown = isCurrent && visit ? visit.darts : [];
+    // The last visit stays, muted, until the player's next dart.
+    const thrown = isCurrent && visit ? visit.darts : [];
+    const isPast = thrown.length === 0;
+    const labels = isPast ? player.lastVisit?.darts ?? [] : thrown.map(formatDart);
     [...field("slots").children].forEach((slot, index) => {
-      const d = shown.at(index);
-      slot.textContent = d ? formatDart(d) : "";
-      slot.classList.toggle("filled", d !== undefined);
+      const label = labels.at(index);
+      slot.textContent = label ?? "";
+      slot.classList.toggle("filled", label !== undefined && !isPast);
+      slot.classList.toggle("past", label !== undefined && isPast);
     });
     field("slots").classList.toggle("bust", isCurrent && outcome?.kind === "bust");
+    // Kept in the layout while empty, so the keys below never move.
     const last = field("last");
-    last.hidden = player.lastVisit === null;
-    if (player.lastVisit) {
-      last.className = `last-visit ${player.lastVisit.kind}`;
-      last.textContent = player.lastVisit.kind === "bust"
-        ? "Bust"
-        : `${player.lastVisit.kind === "checkout" ? "Check" : "Zuletzt"} ${player.lastVisit.points}`;
-      last.title = "Letzte Aufnahme";
-    }
-    field("meta").textContent = `Ø ${player.average === null ? "–" : average.format(player.average)} · ` +
-      `${player.dartsThrown} ${player.dartsThrown === 1 ? "Dart" : "Darts"}`;
+    const lastVisit = isPast ? player.lastVisit : null;
+    last.className = `last-visit ${lastVisit?.kind ?? "empty"}`;
+    last.textContent = lastVisit?.kind === "bust" ? "Bust" : String(lastVisit?.points ?? 0);
+    field("meta").textContent = `Ø ${player.average === null ? "–" : average.format(player.average)}`;
   }
 
-  for (const key of document.querySelectorAll<HTMLButtonElement>("#keypad [data-key='D'], [data-key='T']")) {
-    key.setAttribute("aria-pressed", String(key.dataset.key === modifier));
-  }
-  // There is no triple bull, and no dart after the game.
+  // No dart after the game.
   for (const key of document.querySelectorAll<HTMLButtonElement>("#keypad button")) {
-    key.disabled = snapshot.finished || (key.dataset.key === "25" && modifier === "T");
+    key.disabled = snapshot.finished;
   }
   soundButton.setAttribute("aria-pressed", String(soundOn));
   soundButton.textContent = soundOn ? "Ton ist an" : "Ton ist aus";
 
-  status.className = `status ${snapshot.lastVisit?.kind ?? ""}`;
-  status.textContent = describeLastVisit();
-}
-
-/** `Anna: T20 T20 20 = 140`, `Bust! Anna bleibt auf 32.` or `Anna checkt 40 aus.` */
-function describeLastVisit(): string {
-  const last = snapshot.lastVisit;
-  if (!last) return "Feld antippen. Nach unten ziehen: Doppel, nach oben ziehen: Triple.";
-  const name = snapshot.players.find((p) => p.id === last.playerId)?.name ?? "";
-  const darts = last.darts.join(" ");
-  if (last.kind === "bust") return `Bust! ${name}: ${darts}`;
-  if (last.kind === "checkout") return `${name} checkt ${last.points} aus: ${darts}`;
-  return `${name}: ${darts} = ${last.points}`;
+  status.textContent = "";
 }
 
 prepareSound();
-setUpFullscreen((hint) => {
-  status.className = "status";
-  status.textContent = hint;
-});
+setUpFullscreen((hint) => status.textContent = hint);
 render();

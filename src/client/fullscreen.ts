@@ -25,7 +25,7 @@ export function setUpFullscreen(showHint: (text: string) => void): void {
     button.hidden = fromHomeScreen;
     button.addEventListener(
       "click",
-      () => showHint("Für Vollbild in Safari: Teilen, „Zum Home-Bildschirm“, dann von dort öffnen."),
+      () => showHint("Teilen → Zum Home-Bildschirm"),
     );
     return;
   }

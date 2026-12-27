@@ -22,9 +22,6 @@ export function OverviewPage(props: {
       <Page title="Übersicht" section="overview" warning={props.warning}>
         <div class="card">
           <h1>Kein Turnier läuft</h1>
-          <p class="muted">
-            Lege ein Turnier an. Euren bisherigen Stand könnt ihr dabei als Startpunkte übernehmen.
-          </p>
           <div class="row">
             <a class="button primary" href="/tournaments/new">Turnier anlegen</a>
             {friendlyButton}
@@ -48,8 +45,7 @@ export function OverviewPage(props: {
       <div class="head">
         <div class="stack">
           <span class="eyebrow">
-            Laufendes Turnier · {formatCount(view.games.length, "Spiel", "Spiele")} an{" "}
-            {formatCount(days.size, "Tag", "Tagen")}
+            {formatCount(view.games.length, "Spiel", "Spiele")} · {formatCount(days.size, "Tag", "Tage")}
           </span>
           <h1>{view.tournament.name}</h1>
         </div>
@@ -64,7 +60,6 @@ export function OverviewPage(props: {
         <section class="card flush main">
           <div class="card-head">
             <h2>Tabelle</h2>
-            <span class="muted small">Punkte pro Spiel: 5 · 3 · 2 · 1</span>
           </div>
           <div class="scroll">
             <table>
@@ -99,10 +94,12 @@ export function OverviewPage(props: {
             </table>
           </div>
         </section>
-        <aside class="side stack" style="gap: 24px">
-          {openGame && <OpenGameCard game={openGame} names={names} />}
-          <TodayCard games={todays} names={names} timeZone={props.timeZone} />
-        </aside>
+        {(openGame || todays.length > 0) && (
+          <aside class="side stack" style="gap: 24px">
+            {openGame && <OpenGameCard game={openGame} names={names} />}
+            {todays.length > 0 && <TodayCard games={todays} names={names} timeZone={props.timeZone} />}
+          </aside>
+        )}
       </div>
     </Page>
   );
@@ -129,18 +126,14 @@ function OpenGameCard(props: { game: ReplayedGame; names: ReadonlyMap<number, st
   );
 }
 
-/** Games finished today, newest first. */
+/** Games finished today, newest first; at least one. */
 function TodayCard(
   props: { games: readonly ReplayedGame[]; names: ReadonlyMap<number, string>; timeZone: string },
 ) {
   const games = [...props.games].sort((a, b) => b.stored.createdAt.localeCompare(a.stored.createdAt));
   return (
     <section class="card">
-      <div class="card-head">
-        <h2>Heute</h2>
-        <a class="small" href="/games">Alle Spiele</a>
-      </div>
-      {games.length === 0 && <p class="muted">Heute noch kein Spiel beendet.</p>}
+      <h2>Heute</h2>
       <ul class="list">
         {games.map((g) => (
           <li>

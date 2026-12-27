@@ -15,14 +15,15 @@ Ready to try it? Jump to the [installation instructions](#installation).
 
 ### Playing a game
 
-- All players side by side, with a keypad below: one button per field (1 to 20, 25, 0), D and T in green in
-  front of the rows they apply to, and a red delete key.
-- Every field key can also be dragged, as on an iPad keyboard: down for the double, up for the triple.
+- All players side by side, with a keypad below: one button per field (1 to 20, 25, 0) and a red delete key.
+- A tap on a field is the single. Dragging its key, as on an iPad keyboard, is the double (down) or the triple
+  (up).
 - The game screen goes fullscreen on the first tap, and a button switches it off and on. Safari on the iPad
   ends fullscreen on every swipe down, so there you share the page, choose "Zum Home-Bildschirm" and open the
   app from the Home Screen, where it runs without Safari's bars.
 - The game screen never scrolls: scores and keys share the height of the screen, on a tablet, laptop or phone.
-- Each card shows the player's last visit; a bust stands out in orange.
+- Each card keeps the darts and points of the player's last visit, muted, until the player throws again; a
+  bust stands out in orange.
 - Every tap is stored as one dart and the scores update at once, without reloading the page. A visit ends by
   itself after the third dart, a checkout or a bust.
 - A click on every press, a sad trombone on a bust and a fanfare on a checkout, and a German announcer that

@@ -18,7 +18,7 @@ export function PlayersPage(props: {
         <div class="row" style="align-items: flex-end">
           <div class="field" style="flex: 1 1 240px">
             <label for="new-player">Neuer Spieler</label>
-            <input id="new-player" name="name" type="text" required maxlength={30} placeholder="Name" />
+            <input id="new-player" name="name" type="text" required maxlength={30} />
           </div>
           <button class="button primary" type="submit">Hinzufügen</button>
         </div>
@@ -68,9 +68,6 @@ export function PlayersPage(props: {
           );
         })}
       </ul>
-      <p class="muted small">
-        Inaktive Spieler tauchen bei neuen Spielen nicht auf. Ihre Spiele und Statistik bleiben erhalten.
-      </p>
     </Page>
   );
 }

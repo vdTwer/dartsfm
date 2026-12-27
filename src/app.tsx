@@ -76,9 +76,7 @@ export function createApp(options: AppOptions): Hono<{ Variables: { session: str
   const app = new Hono<{ Variables: { session: string } }>();
 
   const passwordWarning = () =>
-    store.getSetting(PASSWORD_IS_DEFAULT) === "1"
-      ? `Das Passwort ist noch das voreingestellte „${DEFAULT_PASSWORD}“. Bitte ändere es.`
-      : null;
+    store.getSetting(PASSWORD_IS_DEFAULT) === "1" ? `Das Passwort ist noch „${DEFAULT_PASSWORD}“.` : null;
   const names = () => new Map(store.listPlayers().map((p) => [p.id, p.name]));
   const today = () => dayIn(now(), timeZone);
 
@@ -488,7 +486,7 @@ export function createApp(options: AppOptions): Hono<{ Variables: { session: str
     store.deleteOtherSessions(c.get("session"));
     return renderSettings(c, {
       kind: "good",
-      text: "Passwort geändert. Alle anderen Geräte sind abgemeldet.",
+      text: "Passwort geändert.",
     });
   });
 
